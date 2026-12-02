@@ -1,0 +1,66 @@
+# IntellOps — override de producción para la VM del GIDAS (Rocky Linux 10, SELinux)
+#
+# Se aplica SOBRE docker-compose.yml, nunca solo:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# (o `make prod-up`). Requiere Docker Compose >= 2.24.4 por `!reset`/`!override`.
+#
+# Qué cambia respecto del stack de desarrollo:
+#   - core sin bind mounts de ./src y ./tests: corre el código de la imagen.
+#     Además, sin `:z` SELinux le niega la lectura de esos directorios.
+#   - la API publica en 127.0.0.1:8000. Docker escribe sus propias reglas
+#     nftables y saltea firewalld, así que un `8000:8000` quedaría expuesto a
+#     toda la LAN. El único acceso desde la red es nginx (puerto 80, /api/).
+#   - INTELLOPS_ENV=production en los tres servicios propios.
+#   - sonda HTTP opcional (perfil `probe`).
+#
+# Runbook: docs/operations/deploy-gidas.md
+
+services:
+  intellops-core:
+    # Nombre fijo para que la sonda reutilice la misma imagen sin un segundo build.
+    image: intellops-core:prod
+    volumes: !reset []
+    ports: !override
+      - "127.0.0.1:8000:8000"
+    environment:
+      - INTELLOPS_ENV=production
+
+  intellops-ai-engine:
+    environment:
+      - INTELLOPS_ENV=production
+
+  intellops-comms:
+    environment:
+      - INTELLOPS_ENV=production
+
+  # Sólo para `make prod-smoke`: el bind mount del stub necesita `:z` en SELinux.
+  intellops-telegram-stub:
+    volumes: !override
+      - ./scripts:/app:ro,z
+
+  # Sonda de disponibilidad (B.13). No arranca salvo que se active el perfil:
+  # `COMPOSE_PROFILES=probe` en .env. La configuración (PROBE_TARGET_URL,
+  # PROBE_API_KEY y los opcionales) va en `probe.env`, que no se versiona;
+  # plantilla en deploy/gidas/probe.env.example. La sonda rechaza al arrancar
+  # cualquier variable PROBE_*/INGEST_* desconocida: no agregar otras acá.
+  intellops-probe:
+    # Mismo build que core (las capas salen de caché): sin `build`, compose
+    # intentaría bajar `intellops-core:prod` de un registry antes de construirla.
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: intellops-core:prod
+    profiles: ["probe"]
+    command: ["python", "-m", "probe"]
+    env_file:
+      - path: ./probe.env
+        required: false
+    environment:
+      - INGEST_BASE_URL=http://intellops-core:8000
+    restart: unless-stopped
+    mem_limit: 100m
+    depends_on:
+      intellops-core:
+        condition: service_healthy
+    networks:
+      - intellops-net

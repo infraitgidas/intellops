@@ -1,0 +1,14 @@
+# Instalar en /etc/systemd/system/ junto con intellops-backup.timer
+[Unit]
+Description=IntellOps — backup diario de PostgreSQL
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=intellops
+Group=intellops
+Environment=INTELLOPS_DIR=/opt/intellops
+Environment=BACKUP_DIR=/var/backups/intellops
+Environment=KEEP_DAYS=14
+ExecStart=/usr/bin/bash /opt/intellops/deploy/gidas/backup.sh

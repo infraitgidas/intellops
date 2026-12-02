@@ -1,0 +1,12 @@
+# Activar: systemctl daemon-reload && systemctl enable --now intellops-backup.timer
+[Unit]
+Description=IntellOps — dispara el backup diario de PostgreSQL
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+RandomizedDelaySec=10min
+# Si la VM estaba apagada a las 03:00, corre al arrancar.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -7,7 +7,7 @@
 #   make test       → Corre tests
 #   make lint       → Corre linters
 
-.PHONY: setup up down test test-unit test-integration test-cov test-contract test-down ci lint lock clean help migrate makemigrations fe-install fe-lint fe-test fe-build fe-e2e smoke e2e-ci load
+.PHONY: setup up down test test-unit test-integration test-cov test-contract test-down ci lint lock clean help migrate makemigrations fe-install fe-lint fe-test fe-build fe-e2e smoke e2e-ci load prod-up prod-down prod-ps prod-logs prod-smoke prod-fe prod-backup
 
 # Entorno reproducible de testing (ISS-S2-05): imagen con dependencias fijadas
 # (requirements/dev.lock) + Postgres efímero, aislado del stack de dev.
@@ -44,6 +44,12 @@ help:
 	@echo "  make lock           → Regenera requirements/dev.lock desde pyproject.toml (uv)"
 	@echo "  make clean          → Limpia artefactos"
 	@echo "  make logs           → Logs de servicios"
+	@echo "  --- Producción (VM GIDAS, docs/operations/deploy-gidas.md) ---"
+	@echo "  make prod-up        → Build + levanta la stack con docker-compose.prod.yml"
+	@echo "  make prod-down / prod-ps / prod-logs"
+	@echo "  make prod-smoke     → Smoke E2E y restaura la config real de .env"
+	@echo "  make prod-fe        → Build de la SPA (en contenedor node:22) y copia a $(PROD_WEB_ROOT)"
+	@echo "  make prod-backup    → pg_dump a /var/backups/intellops"
 
 setup:
 	@test -f .env || { cp .env.example .env && echo "→ .env creado desde .env.example (valores de dev; para un despliegue real ver docs/operations/deploy-v1.0.md)"; }
@@ -148,6 +154,57 @@ load:
 		-e VUS=$(VUS) \
 		-e DURATION=$(DURATION) \
 		$(K6_IMAGE) run --summary-export=/reports/k6-summary.json /scripts/ingest.js
+
+# --- Producción: VM del GIDAS (Rocky 10, SELinux) ---------------------------
+# Siempre con el override: sin bind mounts de dev, API en 127.0.0.1:8000 detrás
+# de nginx (/api/). Runbook: docs/operations/deploy-gidas.md.
+PROD_COMPOSE = docker compose -f docker-compose.yml -f docker-compose.prod.yml
+PROD_WEB_ROOT ?= /var/www/intellops
+NODE_IMAGE = node:22-alpine
+
+prod-up:
+	@test -f .env || { echo "✗ falta .env: ver docs/operations/deploy-gidas.md §4"; exit 1; }
+	$(PROD_COMPOSE) up -d --build
+
+prod-down:
+	$(PROD_COMPOSE) down
+
+prod-ps:
+	$(PROD_COMPOSE) ps
+
+prod-logs:
+	$(PROD_COMPOSE) logs -f --tail=200
+
+# Smoke E2E sobre la stack de producción. `make smoke` NO sirve en la VM: usa
+# sólo docker-compose.yml, que vuelve a montar ./src sin `:z` (SELinux lo
+# niega). Pasa o falle, al final saca el stub y recrea los servicios con la
+# configuración real de `.env` (intervalos de 60 s, Telegram real). Deja en la
+# base una aplicación `smoke-<ts>`. Con el Admin semilla ya rotado:
+# `SMOKE_ADMIN_PASSWORD=... make prod-smoke`.
+prod-smoke:
+	@test -f .env || { echo "✗ falta .env"; exit 1; }
+	@rc=0; \
+	$(SMOKE_ENV) sh -c '$(PROD_COMPOSE) --profile smoke up -d --build && python3 scripts/smoke.py' || rc=$$?; \
+	echo "→ restaurando la configuración real de .env"; \
+	$(PROD_COMPOSE) --profile smoke rm -sf intellops-telegram-stub; \
+	$(PROD_COMPOSE) up -d; \
+	exit $$rc
+
+# SPA: build dentro de un contenedor Node 22 (no hace falta Node en la VM) con
+# la API relativa `/api`, así funciona por IP o por cualquier alias. Copia el
+# resultado al docroot de nginx y reetiqueta para SELinux.
+prod-fe:
+	docker run --rm --user "$(HOST_UID):$(HOST_GID)" -e HOME=/tmp \
+		-e VITE_API_BASE_URL=/api \
+		-v "$$PWD/src/frontend:/app:z" -w /app $(NODE_IMAGE) \
+		sh -c "npm ci && npm run build"
+	sudo mkdir -p $(PROD_WEB_ROOT)
+	sudo rsync -a --delete src/frontend/dist/ $(PROD_WEB_ROOT)/
+	sudo restorecon -R $(PROD_WEB_ROOT)
+	@echo "✅ SPA publicada en $(PROD_WEB_ROOT)"
+
+prod-backup:
+	INTELLOPS_DIR="$$PWD" bash deploy/gidas/backup.sh
 
 lint:
 	$(TEST_COMPOSE) run --rm --build --no-deps tests sh -c "flake8 src/ tests/ && pylint src/ --fail-under=9.0 --fail-on=W,E"
