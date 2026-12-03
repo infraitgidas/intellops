@@ -2,7 +2,7 @@ import process from 'node:process';
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * Config del smoke E2E (ISS-B-05 D5 / QS-6).
+ * Config del smoke E2E del panel (ISS-B-05 D5 / QS-6, panel v2).
  *
  * Dos `webServer`: la API stub (`e2e/stub-api.mjs`, puerto 8099) y el build
  * estático servido con `vite preview` (puerto 4173, `npm run preview:e2e`). El
@@ -38,8 +38,7 @@ export default defineConfig({
   webServer: [
     {
       command: 'node e2e/stub-api.mjs',
-      // El stub responde 401 sin key: Playwright lo considera listo igual.
-      url: `${API_BASE_URL}/metrics/list`,
+      url: `${API_BASE_URL}/health`,
       reuseExistingServer: !isCI,
       timeout: 20_000,
     },

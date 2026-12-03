@@ -1,18 +1,19 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 /**
- * Smoke E2E sobre el build real (QS-1, QS-2, QS-3, QS-6).
+ * Smoke E2E del panel v2 sobre el build real.
  *
- * La API es el stub de `e2e/stub-api.mjs`: 3 buckets × 3 métricas y 3 corridas
- * de la sonda, con `X-API-Key` obligatoria.
+ * La API es el stub de `e2e/stub-api.mjs`: login con usuario y contraseña,
+ * lecturas con Bearer + `application_id`, 4 métricas × 3 buckets, 20 corridas
+ * de la sonda (una caída) y 2 alertas.
  */
 
-const VALID_KEY = 'ilp_stub_valida';
-/** Única clave de `sessionStorage` (D2). */
-const SESSION_KEY_STORAGE = 'intellops.api_key';
+const EMAIL = 'ops@gidas.test';
+const PASSWORD = 'clave-de-prueba';
+const TOKEN_STORAGE = 'intellops.token';
 
 /** Falla cualquier excepción o `console.error` de la página. */
-function trackConsoleErrors(page: import('@playwright/test').Page): string[] {
+function trackConsoleErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on('console', (message) => {
     if (message.type() === 'error') {
@@ -23,98 +24,99 @@ function trackConsoleErrors(page: import('@playwright/test').Page): string[] {
   return errors;
 }
 
-async function connect(page: import('@playwright/test').Page, apiKey: string): Promise<void> {
-  await page.getByLabel('API key').fill(apiKey);
-  await page.getByRole('button', { name: 'Conectar' }).click();
+async function logIn(page: Page, password = PASSWORD): Promise<void> {
+  await page.getByLabel('Email').fill(EMAIL);
+  await page.getByLabel('Contraseña').fill(password);
+  await page.getByRole('button', { name: 'Ingresar' }).click();
 }
 
-test('el gate de key aparece primero y no consulta /metrics/*', async ({ page }) => {
-  const metricsRequests: string[] = [];
+test('el login aparece primero y no se consulta ninguna lectura', async ({ page }) => {
+  const reads: string[] = [];
   page.on('request', (request) => {
-    if (new URL(request.url()).pathname.startsWith('/metrics/')) {
-      metricsRequests.push(request.url());
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/metrics/') || path === '/alerts' || path === '/applications') {
+      reads.push(request.url());
     }
   });
 
   await page.goto('/');
 
-  await expect(page.getByRole('heading', { name: /panel de operación/i })).toBeVisible();
-  await expect(page.getByLabel('API key')).toBeVisible();
-  await expect(page.getByLabel('API key')).toHaveAttribute('type', 'password');
-
-  // Nada de `/metrics/*` antes de que el operador pegue la key.
+  await expect(page.getByRole('heading', { name: 'Ingresá al panel' })).toBeVisible();
+  await expect(page.getByLabel('Contraseña')).toHaveAttribute('type', 'password');
   await page.waitForTimeout(500);
-  expect(metricsRequests).toEqual([]);
+  expect(reads).toEqual([]);
 });
 
-test('una key inválida muestra el error y vuelve al gate', async ({ page }) => {
+test('una contraseña incorrecta muestra el error y no guarda sesión', async ({ page }) => {
   await page.goto('/');
-  await connect(page, 'ilp_incorrecta');
+  await logIn(page, 'otra');
 
-  await expect(page.getByRole('alert')).toContainText('invalid_api_key');
-  await expect(page.getByLabel('API key')).toBeVisible();
-  expect(await page.evaluate(() => window.sessionStorage.getItem('intellops.api_key'))).toBeNull();
+  await expect(page.getByRole('alert')).toContainText('Email o contraseña incorrectos.');
+  expect(await page.evaluate((key) => window.sessionStorage.getItem(key), TOKEN_STORAGE)).toBeNull();
 });
 
-test('con una key válida la vista de latencias pinta la serie y las sondas', async ({ page }) => {
+test('con login válido el resumen pinta KPIs, latencias, alertas y la sonda', async ({ page }) => {
   const consoleErrors = trackConsoleErrors(page);
 
   await page.goto('/');
-  await connect(page, VALID_KEY);
+  await logIn(page);
 
-  await expect(page.getByRole('heading', { name: 'Latencias RUM' })).toBeVisible();
-  await expect(page.locator('svg.series-chart polyline')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Resumen', level: 1 })).toBeVisible();
+  await expect(page.getByText('Operador GIDAS')).toBeVisible();
+  await expect(page.getByLabel('Aplicación')).toHaveValue('11111111-2222-3333-4444-555555555555');
 
-  // Un punto por bucket del stub y la tabla de sondas con sus corridas.
-  await expect(page.locator('svg.series-chart circle')).toHaveCount(3);
-  const probeTable = page.locator('table.probe-table');
-  await expect(probeTable).toBeVisible();
-  await expect(probeTable.locator('tbody tr')).toHaveCount(3);
-  await expect(probeTable).toContainText('http://127.0.0.1:8000/health');
-  await expect(probeTable).toContainText('http_error');
+  await expect(page.locator('.chart path.series-line')).toHaveCount(3);
+  await expect(page.getByText('TTFB 3,4× por encima de lo esperado')).toBeVisible();
+  await expect(page.locator('.strip-cell')).toHaveCount(20);
+  await expect(page.locator('.strip-cell.is-down')).toHaveCount(1);
+  await expect(page.getByLabel('95,00 %')).toBeVisible();
 
   expect(consoleErrors).toEqual([]);
 });
 
-test('el heatmap pinta la grilla y la tabla accesible con los mismos valores', async ({ page }) => {
+test('el heatmap pinta una fila por métrica y el tooltip muestra el valor', async ({ page }) => {
   const consoleErrors = trackConsoleErrors(page);
 
   await page.goto('/');
-  await connect(page, VALID_KEY);
-  await expect(page.getByRole('heading', { name: 'Latencias RUM' })).toBeVisible();
+  await logIn(page);
+  await page.getByRole('link', { name: 'Mapa de calor' }).click();
 
-  await page.getByRole('button', { name: 'Heatmap UX' }).click();
+  await expect(page.getByRole('heading', { name: 'Mapa de calor UX', level: 1 })).toBeVisible();
+  const ttfb = page.getByRole('group', { name: 'Tiempo al primer byte' });
+  await expect(ttfb).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Errores de JavaScript' })).toBeVisible();
 
-  await expect(page.getByRole('heading', { name: 'Heatmap UX' })).toBeVisible();
-  // 3 métricas × 3 buckets: una celda por combinación.
-  await expect(page.locator('.heatmap-cell')).toHaveCount(9);
-  await expect(page.locator('.heatmap-row-name').first()).toHaveText('TTFB');
-  await expect(page.locator('.heatmap-cell[data-empty="false"]').first()).toBeVisible();
-
-  await page.getByRole('button', { name: 'Ver como tabla' }).click();
-
-  const heatmapTable = page.locator('table.heatmap-table');
-  await expect(heatmapTable).toBeVisible();
-  await expect(heatmapTable).toContainText('TTFB');
-  await expect(heatmapTable).toContainText('JS_EXCEPTION_RATE');
-  await expect(heatmapTable).toContainText('240 · 11 sesiones');
-  await expect(heatmapTable).toContainText('0.0200 · 11 sesiones');
+  await ttfb.getByRole('button', { name: /260 ms/ }).hover();
+  await expect(page.getByRole('status')).toContainText('260 ms');
 
   expect(consoleErrors).toEqual([]);
 });
 
-test('la key de la sesión sobrevive a una recarga y el panel no la muestra', async ({ page }) => {
+test('las alertas se filtran por estado del envío', async ({ page }) => {
   await page.goto('/');
-  await connect(page, VALID_KEY);
-  await expect(page.getByRole('heading', { name: 'Latencias RUM' })).toBeVisible();
+  await logIn(page);
+  await page.getByRole('link', { name: 'Alertas' }).click();
+
+  await expect(page.locator('.alert-item')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Fallidas' }).click();
+  await expect(page.locator('.alert-item')).toHaveCount(1);
+  await expect(page.locator('.alert-item')).toContainText('Falló el envío');
+});
+
+test('la sesión sobrevive a una recarga, el token no queda en localStorage y salir lo borra', async ({ page }) => {
+  await page.goto('/');
+  await logIn(page);
+  await expect(page.getByRole('heading', { name: 'Resumen', level: 1 })).toBeVisible();
 
   await page.reload();
 
-  // Sin gate de nuevo (la key vive en esta pestaña) y sin la key en el DOM.
-  await expect(page.getByRole('heading', { name: 'Latencias RUM' })).toBeVisible();
-  await expect(page.getByLabel('API key')).toHaveCount(0);
-  expect(await page.content()).not.toContain(VALID_KEY);
-  expect(await page.evaluate((name) => window.sessionStorage.getItem(name), SESSION_KEY_STORAGE)).toBe(
-    VALID_KEY,
-  );
+  await expect(page.getByRole('heading', { name: 'Resumen', level: 1 })).toBeVisible();
+  const token = await page.evaluate((key) => window.sessionStorage.getItem(key), TOKEN_STORAGE);
+  expect(token).not.toBeNull();
+  expect(await page.evaluate(() => JSON.stringify({ ...window.localStorage }))).not.toContain(token ?? '');
+
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Ingresá al panel' })).toBeVisible();
+  expect(await page.evaluate((key) => window.sessionStorage.getItem(key), TOKEN_STORAGE)).toBeNull();
 });
