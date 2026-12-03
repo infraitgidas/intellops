@@ -49,9 +49,9 @@ export function LoginView() {
       <svg className="login-trace" viewBox="0 0 1200 120" preserveAspectRatio="none" aria-hidden="true">
         <defs>
           <linearGradient id="trace-gradient" x1="0" x2="1">
-            <stop offset="0" stopColor="#22d3ee" stopOpacity="0" />
-            <stop offset="0.5" stopColor="#22d3ee" stopOpacity="0.9" />
-            <stop offset="1" stopColor="#338ced" stopOpacity="0" />
+            <stop offset="0" style={{ stopColor: 'var(--brand-ring-a)', stopOpacity: 0 }} />
+            <stop offset="0.5" style={{ stopColor: 'var(--brand-ring-a)', stopOpacity: 0.9 }} />
+            <stop offset="1" style={{ stopColor: 'var(--brand-ring-b)', stopOpacity: 0 }} />
           </linearGradient>
         </defs>
         <path

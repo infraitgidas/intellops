@@ -1,14 +1,18 @@
-/** Marca de IntellOps: anillo de observación que gira + pulso. */
+/**
+ * Marca de IntellOps: anillo de observación que gira + pulso.
+ * Los colores salen de los tokens `--brand-*` (cambian con el tema); van en
+ * `style` porque los atributos de presentación SVG no resuelven `var()`.
+ */
 export function BrandMark() {
   return (
     <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id="brand-ring" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#22d3ee" />
-          <stop offset="1" stopColor="#338ced" />
+          <stop offset="0" style={{ stopColor: 'var(--brand-ring-a)' }} />
+          <stop offset="1" style={{ stopColor: 'var(--brand-ring-b)' }} />
         </linearGradient>
       </defs>
-      <circle cx="16" cy="16" r="15" fill="#0f1c24" />
+      <circle cx="16" cy="16" r="15" style={{ fill: 'var(--brand-bg)' }} />
       <circle
         className="ring"
         cx="16"
@@ -23,7 +27,7 @@ export function BrandMark() {
       <path
         d="M8.5 16.5h3.2l2-4.5 3.2 8 2-3.5h4.6"
         fill="none"
-        stroke="#e6edf5"
+        style={{ stroke: 'var(--brand-ink)' }}
         strokeWidth="1.8"
         strokeLinecap="round"
         strokeLinejoin="round"

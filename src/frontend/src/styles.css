@@ -48,6 +48,9 @@
   --accent-soft: rgba(34, 211, 238, 0.12);
   --accent-glow: rgba(34, 211, 238, 0.35);
   --accent-ink: #04262d;
+  --accent-hover: #5ee0f3;
+  /* Información y sincronización (en oscuro coincide con el acento) */
+  --info: var(--accent);
 
   /* Series (dataviz: validadas en modo oscuro sobre #10161e) */
   --series-1: #338ced;
@@ -61,8 +64,41 @@
   --status-serious: #f18a59;
   --status-critical: #dc3c3d;
 
-  /* Heatmap: rampa secuencial de un solo tono (azul) */
+  /* Heatmap: rampa secuencial de un solo tono (azul), en charts/scale.ts */
   --heat-empty: #18202b;
+
+  /* Tintes de estado para badges, avisos y contadores (texto + fondo + borde) */
+  --good-ink: #7ee08a;
+  --good-soft: rgba(10, 172, 35, 0.12);
+  --good-line: rgba(10, 172, 35, 0.3);
+  --warning-ink: #fcd068;
+  --warning-soft: rgba(251, 179, 21, 0.1);
+  --warning-line: rgba(251, 179, 21, 0.3);
+  --serious-ink: #f7b08f;
+  --serious-soft: rgba(241, 138, 89, 0.1);
+  --serious-line: rgba(241, 138, 89, 0.3);
+  --critical-ink: #f3a3a3;
+  --critical-soft: rgba(220, 60, 61, 0.14);
+  --critical-line: rgba(220, 60, 61, 0.4);
+
+  /* Profundidad */
+  --card-inset: 0 1px 0 rgba(255, 255, 255, 0.025) inset;
+  --shadow-lift: 0 14px 32px -20px rgba(0, 0, 0, 0.8);
+  --tooltip-bg: rgba(21, 28, 38, 0.96);
+  --tooltip-shadow: 0 16px 40px -16px rgba(0, 0, 0, 0.85);
+  --shimmer: rgba(255, 255, 255, 0.04);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%239aa8b9' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+
+  /* Marca, avatar y login */
+  --brand-bg: #0f1c24;
+  --brand-ring-a: #22d3ee;
+  --brand-ring-b: #338ced;
+  --brand-ink: #e6edf5;
+  --avatar-bg: linear-gradient(135deg, #1f3a4f, #12333b);
+  --avatar-ink: var(--accent);
+  --login-glow: rgba(34, 211, 238, 0.14);
+  --login-card-bg: linear-gradient(180deg, rgba(21, 28, 38, 0.92), rgba(16, 22, 30, 0.92));
+  --login-card-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 24px 64px -24px rgba(0, 0, 0, 0.7);
 
   --font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -205,7 +241,7 @@ select {
 }
 
 .btn-primary:hover {
-  background: #5ee0f3;
+  background: var(--accent-hover);
   border-color: transparent;
   box-shadow: 0 0 0 4px var(--accent-soft), 0 8px 24px -8px var(--accent-glow);
 }
@@ -274,8 +310,7 @@ select {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%239aa8b9' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-      no-repeat right 12px center,
+    var(--chevron) no-repeat right 12px center,
     var(--surface-2);
   font-weight: 500;
   cursor: pointer;
@@ -366,7 +401,7 @@ select {
   left: 50%;
   top: 42%;
   transform: translate(-50%, -50%);
-  background: radial-gradient(circle, rgba(34, 211, 238, 0.14), transparent 62%);
+  background: radial-gradient(circle, var(--login-glow), transparent 62%);
   filter: blur(10px);
   animation: glow-breathe 7s var(--ease-in-out) infinite alternate;
 }
@@ -395,11 +430,9 @@ select {
   padding: 32px;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  background: linear-gradient(180deg, rgba(21, 28, 38, 0.92), rgba(16, 22, 30, 0.92));
+  background: var(--login-card-bg);
   backdrop-filter: blur(12px);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.04) inset,
-    0 24px 64px -24px rgba(0, 0, 0, 0.7);
+  box-shadow: var(--login-card-shadow);
   animation: card-in 700ms var(--ease-out) both;
 }
 
@@ -453,8 +486,8 @@ select {
 }
 
 .notice-error {
-  border-color: rgba(220, 60, 61, 0.45);
-  background: rgba(220, 60, 61, 0.1);
+  border-color: var(--critical-line);
+  background: var(--critical-soft);
 }
 
 .notice-error svg {
@@ -462,7 +495,7 @@ select {
 }
 
 .notice-info svg {
-  color: var(--accent);
+  color: var(--info);
 }
 
 .shake {
@@ -599,8 +632,8 @@ select {
   height: 20px;
   padding: 0 6px;
   border-radius: 10px;
-  background: rgba(220, 60, 61, 0.16);
-  color: #f3a3a3;
+  background: var(--critical-soft);
+  color: var(--critical-ink);
   font-size: 11.5px;
   font-weight: 600;
   line-height: 20px;
@@ -625,8 +658,8 @@ select {
   height: 32px;
   flex: none;
   border-radius: 50%;
-  background: linear-gradient(135deg, #1f3a4f, #12333b);
-  color: var(--accent);
+  background: var(--avatar-bg);
+  color: var(--avatar-ink);
   font-size: 12px;
   font-weight: 650;
 }
@@ -717,11 +750,11 @@ select {
 }
 
 .live.is-syncing .live-dot {
-  background: var(--accent);
+  background: var(--info);
 }
 
 .live.is-syncing .live-dot::after {
-  background: var(--accent);
+  background: var(--info);
 }
 
 .view {
@@ -737,7 +770,7 @@ select {
   border: 1px solid var(--hairline);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.025) inset;
+  box-shadow: var(--card-inset);
 }
 
 .card-head {
@@ -809,7 +842,7 @@ select {
 .stat:hover {
   transform: translateY(-2px);
   border-color: var(--border);
-  box-shadow: 0 14px 32px -20px rgba(0, 0, 0, 0.8);
+  box-shadow: var(--shadow-lift);
 }
 
 .stat-label {
@@ -952,9 +985,9 @@ select {
   padding: 10px 12px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
-  background: rgba(21, 28, 38, 0.96);
+  background: var(--tooltip-bg);
   backdrop-filter: blur(8px);
-  box-shadow: 0 16px 40px -16px rgba(0, 0, 0, 0.85);
+  box-shadow: var(--tooltip-shadow);
   font-size: 12.5px;
   pointer-events: none;
   transform: translate(-50%, calc(-100% - 12px));
@@ -1244,27 +1277,27 @@ tbody tr:hover {
 }
 
 .badge-good {
-  color: #7ee08a;
-  background: rgba(10, 172, 35, 0.12);
-  border-color: rgba(10, 172, 35, 0.3);
+  color: var(--good-ink);
+  background: var(--good-soft);
+  border-color: var(--good-line);
 }
 
 .badge-warning {
-  color: #fcd068;
-  background: rgba(251, 179, 21, 0.1);
-  border-color: rgba(251, 179, 21, 0.3);
+  color: var(--warning-ink);
+  background: var(--warning-soft);
+  border-color: var(--warning-line);
 }
 
 .badge-serious {
-  color: #f7b08f;
-  background: rgba(241, 138, 89, 0.1);
-  border-color: rgba(241, 138, 89, 0.3);
+  color: var(--serious-ink);
+  background: var(--serious-soft);
+  border-color: var(--serious-line);
 }
 
 .badge-critical {
-  color: #f3a3a3;
-  background: rgba(220, 60, 61, 0.14);
-  border-color: rgba(220, 60, 61, 0.4);
+  color: var(--critical-ink);
+  background: var(--critical-soft);
+  border-color: var(--critical-line);
 }
 
 .badge-neutral {
@@ -1359,7 +1392,7 @@ tbody tr:hover {
   position: absolute;
   inset: 0;
   transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.04), transparent);
+  background: linear-gradient(90deg, transparent, var(--shimmer), transparent);
   animation: shimmer 1.4s ease infinite;
 }
 
