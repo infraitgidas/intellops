@@ -1,8 +1,9 @@
 """Read path de telemetría — GET /metrics/query, GET /metrics/list y
 GET /metrics/probes (ISS-S3-01, ISS-B-13).
 
-Los tres aplican `Depends(require_api_key)` (OAS-14): el tenant se deriva
-EXCLUSIVAMENTE de la key; no existe parámetro de aplicación en el request.
+Los tres aplican `Depends(require_app_reader)`: con X-API-Key el tenant se
+deriva EXCLUSIVAMENTE de la key (OAS-14); con el bearer JWT de un usuario
+Admin/Researcher (panel v2) el tenant es el `application_id` del request.
 `QueryService` acota la ventana (default 15 min, ≤ 7 d, bucket ≥ 60 s,
 start < end → 422 `invalid_query_range`, TQ-2) antes de delegar en
 `SQLAlchemyQueryRepository` (agregación EN SQL, DD-9). `/metrics/probes`
@@ -27,7 +28,7 @@ from api.infrastructure.db.repositories.sqlalchemy_query_repository import (
     SQLAlchemyQueryRepository,
 )
 from api.infrastructure.db.session import get_session
-from api.presentation.dependencies import require_api_key
+from api.presentation.dependencies import require_app_reader
 from api.presentation.schemas.metrics import (
     MetricAggregateOut,
     MetricTypeInfoOut,
@@ -43,7 +44,7 @@ router = APIRouter(prefix="/metrics", tags=["Metrics"])
     operation_id="queryMetrics",
 )
 async def query_metrics(
-    application: Annotated[Application, Depends(require_api_key)],
+    application: Annotated[Application, Depends(require_app_reader)],
     session: Annotated[AsyncSession, Depends(get_session)],
     start: datetime | None = Query(
         default=None,
@@ -96,7 +97,7 @@ async def query_metrics(
 async def list_metrics(
     # El catálogo es global: `Depends` sigue exigiendo una key válida, pero la
     # aplicación autenticada no se consulta (de ahí el nombre `_application`).
-    _application: Annotated[Application, Depends(require_api_key)],
+    _application: Annotated[Application, Depends(require_app_reader)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> list[MetricTypeInfoOut]:
     """Catálogo metric_type de la plataforma (OAS-13)."""
@@ -118,7 +119,7 @@ async def list_metrics(
     operation_id="listProbeRuns",
 )
 async def list_probe_runs(
-    application: Annotated[Application, Depends(require_api_key)],
+    application: Annotated[Application, Depends(require_app_reader)],
     session: Annotated[AsyncSession, Depends(get_session)],
     limit: int = Query(
         default=DEFAULT_PROBE_LIMIT,

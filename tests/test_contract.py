@@ -50,6 +50,25 @@ _SCOPED_PATH_RE = (
 )
 
 
+# Panel v2: los read paths que usa el panel aceptan la API key (tenant por key,
+# OAS-14) o el bearer de un usuario Admin/Researcher con `application_id`.
+_READER_SECURITY = [{"apiKey": []}, {"bearerAuth": []}]
+
+
+def _declares_application_id(operation: dict) -> bool:
+    """`application_id` opcional, en query y con formato UUID."""
+    param = next(
+        (p for p in operation.get("parameters", []) if p["name"] == "application_id"),
+        None,
+    )
+    return (
+        param is not None
+        and param["in"] == "query"
+        and param["required"] is False
+        and param["schema"] == {"type": "string", "format": "uuid"}
+    )
+
+
 def _contract() -> dict:
     with open(OPENAPI_PATH, encoding="utf-8") as handle:
         return yaml.safe_load(handle)
@@ -251,10 +270,12 @@ def test_oas13_metrics_paths_complete_contract():
     assert listing["operationId"] == "listMetrics"
 
     for operation in (query, listing):
-        assert operation["security"] == [{"apiKey": []}], (
-            "los paths de consulta DEBEN exigir apiKey (OAS-13)"
+        assert operation["security"] == _READER_SECURITY, (
+            "los paths de consulta DEBEN exigir apiKey o, desde el panel v2, "
+            "bearerAuth (OAS-13)"
         )
-        assert {"200", "401", "403", "422"} <= set(operation["responses"])
+        assert {"200", "401", "403", "404", "422"} <= set(operation["responses"])
+        assert _declares_application_id(operation)
 
     param_names = {param["name"] for param in query["parameters"]}
     assert {"start", "end", "bucket_seconds", "metric_type"} <= param_names
@@ -316,10 +337,11 @@ def test_b13_metrics_probes_endpoint_contract():
     operation = doc["paths"]["/metrics/probes"]["get"]
 
     assert operation["operationId"] == "listProbeRuns"
-    assert operation["security"] == [{"apiKey": []}], (
-        "/metrics/probes DEBE exigir apiKey (OAS-14)"
+    assert operation["security"] == _READER_SECURITY, (
+        "/metrics/probes DEBE exigir apiKey o bearerAuth (OAS-14, panel v2)"
     )
-    assert {"200", "401", "403", "422"} <= set(operation["responses"])
+    assert {"200", "401", "403", "404", "422"} <= set(operation["responses"])
+    assert _declares_application_id(operation)
 
     limit = next(
         param for param in operation["parameters"] if param["name"] == "limit"
@@ -453,11 +475,12 @@ def test_b03_alerts_path_contract():
     operation = doc["paths"]["/alerts"]["get"]
 
     assert operation["operationId"] == "listAlerts"
-    assert operation["security"] == [{"apiKey": []}]
-    assert _READ_ERRORS | {"422"} <= set(operation["responses"])
+    assert operation["security"] == _READER_SECURITY
+    assert _READ_ERRORS | {"404", "422"} <= set(operation["responses"])
 
     params = {param["name"]: param for param in operation["parameters"]}
-    assert set(params) == {"start", "end", "limit", "status"}
+    assert set(params) == {"application_id", "start", "end", "limit", "status"}
+    assert _declares_application_id(operation)
     assert params["status"]["schema"]["enum"] == ["pending", "sent", "failed"]
     limit = params["limit"]["schema"]
     assert (limit["minimum"], limit["maximum"], limit["default"]) == (1, 500, 50)

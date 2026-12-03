@@ -1,8 +1,9 @@
 """Lectura de alertas — GET /alerts (ISS-B-03, #68).
 
-Aplica `Depends(require_api_key)` igual que `/metrics/*` (OAS-14, ADR-0003):
-el tenant se deriva EXCLUSIVAMENTE de la key; no existe parámetro de
-aplicación en el request. Solo lectura: las alertas las crea el motor de
+Aplica `Depends(require_app_reader)` igual que `/metrics/*` (OAS-14, ADR-0003):
+con X-API-Key el tenant se deriva EXCLUSIVAMENTE de la key; con el bearer JWT
+de un usuario Admin/Researcher (panel v2) es el `application_id` del request.
+Solo lectura: las alertas las crea el motor de
 reglas (B.14) y las despacha B.10. `/alerts/config` y `/alerts/{id}/ack`
 quedan fuera de este cambio.
 """
@@ -25,7 +26,7 @@ from api.infrastructure.db.repositories.sqlalchemy_alert_repository import (
     SQLAlchemyAlertRepository,
 )
 from api.infrastructure.db.session import get_session
-from api.presentation.dependencies import require_api_key
+from api.presentation.dependencies import require_app_reader
 from api.presentation.schemas.alert import AlertOut
 
 # Los endpoints reciben un argumento por parámetro de query (FastAPI).
@@ -40,7 +41,7 @@ router = APIRouter(prefix="/alerts", tags=["Alerts"])
     operation_id="listAlerts",
 )
 async def list_alerts(
-    application: Annotated[Application, Depends(require_api_key)],
+    application: Annotated[Application, Depends(require_app_reader)],
     session: Annotated[AsyncSession, Depends(get_session)],
     start: datetime | None = Query(
         default=None,

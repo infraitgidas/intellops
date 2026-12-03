@@ -113,10 +113,18 @@ paths:
     get:
       summary: Consulta de métricas históricas
       operationId: queryMetrics
-      description: "Read path app-scoped (OAS-14): métricas RUM de la aplicación autenticada agregadas por bucket temporal (TQ-1), shape ML (application_id, metric_type_id, timestamp, value, session_count). Requiere X-API-Key; el tenant se deriva EXCLUSIVAMENTE de la key. Ventana default 15 min, máximo 7 días, bucket mínimo 60 s (TQ-2). Excluye las filas de la sonda de disponibilidad (metadata con probe_target) de todos los tipos de métrica salvo AVAILABILITY, de modo que TTFB y FCP son RUM puro."
+      description: "Read path app-scoped (OAS-14): métricas RUM de la aplicación autenticada agregadas por bucket temporal (TQ-1), shape ML (application_id, metric_type_id, timestamp, value, session_count). Requiere X-API-Key (el tenant se deriva EXCLUSIVAMENTE de la key) o, desde el panel v2, el bearer JWT de un usuario Admin/Researcher con application_id. Ventana default 15 min, máximo 7 días, bucket mínimo 60 s (TQ-2). Excluye las filas de la sonda de disponibilidad (metadata con probe_target) de todos los tipos de métrica salvo AVAILABILITY, de modo que TTFB y FCP son RUM puro."
       security:
         - apiKey: []
+        - bearerAuth: []
       parameters:
+        - name: application_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: "Aplicación a leer (panel v2). Obligatorio con bearerAuth (usuario Admin/Researcher; sin él → 422 missing_application_id); ignorado con X-API-Key, donde el tenant sale EXCLUSIVAMENTE de la key."
         - name: start
           in: query
           required: false
@@ -154,13 +162,19 @@ paths:
                 items:
                   $ref: '#/components/schemas/MetricAggregate'
         '401':
-          description: "X-API-Key ausente o inválida (invalid_api_key + WWW-Authenticate)"
+          description: "Sin credencial o X-API-Key inválida (invalid_api_key + WWW-Authenticate); con bearerAuth, token inválido o expirado (invalid_token)"
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: "Aplicación autenticada inactiva (app_inactive)"
+          description: "Aplicación inactiva (app_inactive); con bearerAuth, usuario inactivo (user_inactive) o rol sin permiso de lectura (forbidden)"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: "Con bearerAuth: application_id inexistente (not_found)"
           content:
             application/json:
               schema:
@@ -175,9 +189,18 @@ paths:
     get:
       summary: Listado de métricas disponibles
       operationId: listMetrics
-      description: "Catálogo metric_type (metric_type_id, name, description). Requiere X-API-Key (OAS-13/OAS-14)."
+      description: "Catálogo metric_type (metric_type_id, name, description). Requiere X-API-Key (OAS-13/OAS-14) o bearer JWT de un usuario Admin/Researcher con application_id (panel v2)."
       security:
         - apiKey: []
+        - bearerAuth: []
+      parameters:
+        - name: application_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: "Aplicación a leer (panel v2). Obligatorio con bearerAuth (usuario Admin/Researcher; sin él → 422 missing_application_id); ignorado con X-API-Key, donde el tenant sale EXCLUSIVAMENTE de la key."
       responses:
         '200':
           description: "Catálogo de tipos de métrica disponibles"
@@ -188,13 +211,19 @@ paths:
                 items:
                   $ref: '#/components/schemas/MetricTypeInfo'
         '401':
-          description: "X-API-Key ausente o inválida (invalid_api_key + WWW-Authenticate)"
+          description: "Sin credencial o X-API-Key inválida (invalid_api_key + WWW-Authenticate); con bearerAuth, token inválido o expirado (invalid_token)"
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: "Aplicación autenticada inactiva (app_inactive)"
+          description: "Aplicación inactiva (app_inactive); con bearerAuth, usuario inactivo (user_inactive) o rol sin permiso de lectura (forbidden)"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: "Con bearerAuth: application_id inexistente (not_found)"
           content:
             application/json:
               schema:
@@ -209,10 +238,18 @@ paths:
     get:
       summary: Ejecuciones de la sonda HTTP de disponibilidad
       operationId: listProbeRuns
-      description: "Corridas de la sonda HTTP por tenant (B.13/T6, S2/S3, D3): una fila por ejecución con timestamp, target, http_status, outcome, latency_ms y available (value == 1). Requiere X-API-Key; el tenant se deriva EXCLUSIVAMENTE de la key. Orden: la más nueva primero. limit 1..500 (default 50); fuera de rango → 422."
+      description: "Corridas de la sonda HTTP por tenant (B.13/T6, S2/S3, D3): una fila por ejecución con timestamp, target, http_status, outcome, latency_ms y available (value == 1). Requiere X-API-Key (el tenant se deriva EXCLUSIVAMENTE de la key) o, desde el panel v2, el bearer JWT de un usuario Admin/Researcher con application_id. Orden: la más nueva primero. limit 1..500 (default 50); fuera de rango → 422."
       security:
         - apiKey: []
+        - bearerAuth: []
       parameters:
+        - name: application_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: "Aplicación a leer (panel v2). Obligatorio con bearerAuth (usuario Admin/Researcher; sin él → 422 missing_application_id); ignorado con X-API-Key, donde el tenant sale EXCLUSIVAMENTE de la key."
         - name: limit
           in: query
           required: false
@@ -232,13 +269,19 @@ paths:
                 items:
                   $ref: '#/components/schemas/ProbeRun'
         '401':
-          description: "X-API-Key ausente o inválida (invalid_api_key + WWW-Authenticate)"
+          description: "Sin credencial o X-API-Key inválida (invalid_api_key + WWW-Authenticate); con bearerAuth, token inválido o expirado (invalid_token)"
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: "Aplicación autenticada inactiva (app_inactive)"
+          description: "Aplicación inactiva (app_inactive); con bearerAuth, usuario inactivo (user_inactive) o rol sin permiso de lectura (forbidden)"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: "Con bearerAuth: application_id inexistente (not_found)"
           content:
             application/json:
               schema:
@@ -473,10 +516,18 @@ paths:
     get:
       summary: Listado de alertas
       operationId: listAlerts
-      description: "Read path app-scoped (ISS-B-03, ADR-0012): alertas de la aplicación autenticada creadas en la ventana [start, end), de la más nueva a la más vieja. Requiere X-API-Key; el tenant se deriva EXCLUSIVAMENTE de la key. Ventana default 24 h, máximo 7 días; limit 1..500 (default 50); filtro opcional por estado. Las alertas las crea el motor de reglas (B.14) y las despacha B.10."
+      description: "Read path app-scoped (ISS-B-03, ADR-0012): alertas de la aplicación autenticada creadas en la ventana [start, end), de la más nueva a la más vieja. Requiere X-API-Key (el tenant se deriva EXCLUSIVAMENTE de la key) o, desde el panel v2, el bearer JWT de un usuario Admin/Researcher con application_id. Ventana default 24 h, máximo 7 días; limit 1..500 (default 50); filtro opcional por estado. Las alertas las crea el motor de reglas (B.14) y las despacha B.10."
       security:
         - apiKey: []
+        - bearerAuth: []
       parameters:
+        - name: application_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: "Aplicación a leer (panel v2). Obligatorio con bearerAuth (usuario Admin/Researcher; sin él → 422 missing_application_id); ignorado con X-API-Key, donde el tenant sale EXCLUSIVAMENTE de la key."
         - name: start
           in: query
           required: false
@@ -517,13 +568,19 @@ paths:
                 items:
                   $ref: '#/components/schemas/Alert'
         '401':
-          description: "X-API-Key ausente o inválida (invalid_api_key + WWW-Authenticate)"
+          description: "Sin credencial o X-API-Key inválida (invalid_api_key + WWW-Authenticate); con bearerAuth, token inválido o expirado (invalid_token)"
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: "Aplicación autenticada inactiva (app_inactive)"
+          description: "Aplicación inactiva (app_inactive); con bearerAuth, usuario inactivo (user_inactive) o rol sin permiso de lectura (forbidden)"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: "Con bearerAuth: application_id inexistente (not_found)"
           content:
             application/json:
               schema:
@@ -1816,7 +1873,7 @@ components:
       type: apiKey
       in: header
       name: X-API-Key
-      description: "Credencial de ingesta (ISS-S2-02): key ilp_ emitida por POST /applications/{id}/api-key; se persiste solo su hash SHA-256. Aplicado a los paths de ingesta POST /telemetry/metrics y POST /telemetry/exceptions (OAS-6, ISS-S2-03) y a los read paths app-scoped GET /metrics/* y GET /sessions* (ADR-0003, ISS-S3-03): 401 invalid_api_key + WWW-Authenticate, 403 app_inactive. La configuración de reglas de umbral (/alerts/config) usa bearerAuth: es CRUD de administración por rol, no lectura de tenant (ISS-B-14)."
+      description: "Credencial de ingesta (ISS-S2-02): key ilp_ emitida por POST /applications/{id}/api-key; se persiste solo su hash SHA-256. Aplicado a los paths de ingesta POST /telemetry/metrics y POST /telemetry/exceptions (OAS-6, ISS-S2-03) y a los read paths app-scoped GET /metrics/* y GET /sessions* (ADR-0003, ISS-S3-03): 401 invalid_api_key + WWW-Authenticate, 403 app_inactive. En GET /metrics/* y GET /alerts el panel v2 puede leer con bearerAuth (usuario Admin/Researcher) en lugar de la key, declarando application_id. La configuración de reglas de umbral (/alerts/config) usa bearerAuth: es CRUD de administración por rol, no lectura de tenant (ISS-B-14)."
     bearerAuth:
       type: http
       scheme: bearer
