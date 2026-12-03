@@ -2,10 +2,13 @@
 
 import { type FormEvent, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
+import gidasLogo from '../assets/gidas-logo.png';
 import { Brand } from '../components/Brand';
+import { GidasBackdrop } from '../components/GidasBackdrop';
 import { Icon } from '../components/Icon';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { isApiError } from '../services/api';
+import { useTheme } from '../theme/ThemeContext';
 
 function loginErrorMessage(error: unknown): string {
   if (isApiError(error)) {
@@ -23,6 +26,7 @@ function loginErrorMessage(error: unknown): string {
 
 export function LoginView() {
   const { signIn, notice } = useAuth();
+  const { theme } = useTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +52,14 @@ export function LoginView() {
       <div className="login-tools">
         <ThemeToggle />
       </div>
+      {theme === 'light' ? (
+        <div className="login-hero">
+          <GidasBackdrop />
+          <p className="login-hero-title">
+            Grupo GIDAS <span>UTN La Plata</span>
+          </p>
+        </div>
+      ) : null}
       <div className="login-grid" aria-hidden="true" />
       <div className="login-glow" aria-hidden="true" />
       <svg className="login-trace" viewBox="0 0 1200 120" preserveAspectRatio="none" aria-hidden="true">
@@ -65,7 +77,16 @@ export function LoginView() {
       </svg>
 
       <section className="login-card" aria-labelledby="login-title">
-        <Brand subtitle="Observabilidad de la experiencia" />
+        {theme === 'light' ? (
+          <div className="login-gidas">
+            <img src={gidasLogo} alt="GIDAS" width={150} height={45} />
+            <p>
+              <strong>IntellOps</strong> · Observabilidad de la experiencia
+            </p>
+          </div>
+        ) : (
+          <Brand subtitle="Observabilidad de la experiencia" />
+        )}
         <h1 id="login-title">Ingresá al panel</h1>
         <p className="lede">Latencias, mapa de calor, sonda y alertas de tus aplicaciones.</p>
 
@@ -88,7 +109,10 @@ export function LoginView() {
           ) : null}
 
           <div className="field">
-            <label htmlFor="login-email">Email</label>
+            <label htmlFor="login-email">
+              <Icon name="user" size={14} />
+              Email
+            </label>
             <input
               id="login-email"
               className="input"
@@ -101,7 +125,10 @@ export function LoginView() {
             />
           </div>
           <div className="field">
-            <label htmlFor="login-password">Contraseña</label>
+            <label htmlFor="login-password">
+              <Icon name="lock" size={14} />
+              Contraseña
+            </label>
             <input
               id="login-password"
               className="input"

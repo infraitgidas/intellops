@@ -193,6 +193,10 @@
   --login-card-bg: #ffffff;
   --login-card-shadow: 0 1px 3px rgba(16, 24, 40, 0.06), 0 24px 60px -28px rgba(16, 24, 40, 0.35);
 
+  /* Banda roja del banner. Arranca en #e30000 para que el texto blanco chico
+     pase 4,5:1. */
+  --gidas-band: radial-gradient(130% 170% at 0% 0%, #e30000 0%, #c40000 38%, #990000 72%, #6e0000 100%);
+
   --font-sans: 'Nunito Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
@@ -225,6 +229,189 @@
   box-shadow:
     0 1px 2px rgba(16, 24, 40, 0.14),
     inset 0 0 0 1px var(--border);
+}
+
+/* Banda roja con ceros y unos y olas, como el banner del sitio de GIDAS. */
+.gidas-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.gidas-binary {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.gidas-binary text {
+  fill: rgba(40, 0, 0, 0.22);
+  font-family: var(--font-sans);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.gidas-binary g {
+  animation: binary-drift 38s var(--ease-in-out) infinite alternate;
+}
+
+.gidas-wave {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  width: 100%;
+  height: 54px;
+}
+
+.gidas-wave-back {
+  fill: rgba(255, 255, 255, 0.3);
+  animation: wave-sway 9s var(--ease-in-out) infinite alternate;
+}
+
+.gidas-wave-front {
+  fill: var(--bg);
+}
+
+[data-theme='light'] .page-head {
+  position: relative;
+  isolation: isolate;
+  margin: -24px -32px 14px;
+  padding: 26px 32px 64px;
+  color: #ffffff;
+  background: var(--gidas-band);
+}
+
+[data-theme='light'] .page-head h1 {
+  font-size: 28px;
+  animation: rise 520ms var(--ease-out) both;
+}
+
+[data-theme='light'] .page-head .eyebrow {
+  color: rgba(255, 255, 255, 0.9);
+  font-weight: 600;
+}
+
+[data-theme='light'] .page-head :focus-visible {
+  outline-color: #ffffff;
+}
+
+[data-theme='light'] .page-head .segmented,
+[data-theme='light'] .page-head .live {
+  border-color: rgba(255, 255, 255, 0.24);
+  background: rgba(40, 0, 0, 0.22);
+  color: #ffffff;
+}
+
+[data-theme='light'] .page-head .segmented button {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+[data-theme='light'] .page-head .segmented button:hover {
+  color: #ffffff;
+}
+
+[data-theme='light'] .page-head .segmented button[aria-pressed='true'] {
+  color: #990000;
+  font-weight: 700;
+}
+
+[data-theme='light'] .page-head .segmented-thumb {
+  background: #ffffff;
+  box-shadow: 0 4px 14px -4px rgba(40, 0, 0, 0.45);
+}
+
+[data-theme='light'] .page-head .live-dot {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+}
+
+/* Login claro: como el Portal GIDAS, tarjeta blanca sobre la banda roja. */
+[data-theme='light'] .login-grid,
+[data-theme='light'] .login-glow,
+[data-theme='light'] .login-trace {
+  display: none;
+}
+
+.login-hero {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 56vh;
+  min-height: 340px;
+  isolation: isolate;
+  background: var(--gidas-band);
+}
+
+.login-hero .gidas-wave {
+  height: 90px;
+}
+
+.login-hero-title {
+  position: absolute;
+  top: 20px;
+  left: 28px;
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  animation: rise 600ms var(--ease-out) both;
+}
+
+.login-hero-title span {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+
+[data-theme='light'] .login-tools .btn {
+  color: #ffffff;
+}
+
+[data-theme='light'] .login-tools .btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+[data-theme='light'] .login-tools :focus-visible {
+  outline-color: #ffffff;
+}
+
+[data-theme='light'] .login-card {
+  border-color: transparent;
+  backdrop-filter: none;
+}
+
+[data-theme='light'] .login-card h1,
+[data-theme='light'] .login-card .lede {
+  text-align: center;
+}
+
+.login-gidas {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-bottom: 26px;
+  text-align: center;
+}
+
+.login-gidas img {
+  width: auto;
+  height: 48px;
+}
+
+.login-gidas p {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.login-gidas strong {
+  color: var(--accent);
+  font-weight: 800;
 }
 
 *,
@@ -386,9 +573,16 @@ select {
 }
 
 .field label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12.5px;
   font-weight: 500;
   color: var(--text-2);
+}
+
+.field label svg {
+  color: var(--accent);
 }
 
 .input {
@@ -1702,6 +1896,18 @@ code {
   }
 }
 
+@keyframes binary-drift {
+  to {
+    transform: translateX(-140px);
+  }
+}
+
+@keyframes wave-sway {
+  to {
+    transform: translateX(60px);
+  }
+}
+
 @keyframes toggle-in {
   from {
     opacity: 0;
@@ -1769,6 +1975,15 @@ code {
   .heat-axis {
     grid-template-columns: 84px minmax(0, 1fr);
   }
+
+  [data-theme='light'] .page-head {
+    margin: -20px -16px 12px;
+    padding: 20px 16px 56px;
+  }
+
+  .login-hero-title span {
+    display: none;
+  }
 }
 
 /* ── Movimiento reducido ──────────────────────────────────────────────── */
@@ -1786,7 +2001,9 @@ code {
   .login-grid,
   .login-glow,
   .brand-mark .ring,
-  .live-dot::after {
+  .live-dot::after,
+  .gidas-binary g,
+  .gidas-wave-back {
     animation: none !important;
   }
 }

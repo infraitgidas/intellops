@@ -5,7 +5,8 @@ import { expect, type Page, test } from '@playwright/test';
  *
  * La API es el stub de `e2e/stub-api.mjs`: login con usuario y contraseña,
  * lecturas con Bearer + `application_id`, 4 métricas × 3 buckets, 20 corridas
- * de la sonda (una caída) y 2 alertas.
+ * de la sonda (una caída) y 2 alertas. Playwright emula `prefers-color-scheme:
+ * light`, así que salvo el bloque de tema los tests corren en el tema claro.
  */
 
 const EMAIL = 'ops@gidas.test';
@@ -119,4 +120,32 @@ test('la sesión sobrevive a una recarga, el token no queda en localStorage y sa
 
   await expect(page.getByRole('heading', { name: 'Ingresá al panel' })).toBeVisible();
   expect(await page.evaluate((key) => window.sessionStorage.getItem(key), TOKEN_STORAGE)).toBeNull();
+});
+
+test.describe('tema', () => {
+  test.use({ colorScheme: 'dark' });
+
+  test('el tema claro se elige en el login, se recuerda al recargar y usa la identidad de GIDAS', async ({ page }) => {
+    const consoleErrors = trackConsoleErrors(page);
+    const html = page.locator('html');
+
+    await page.goto('/');
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+    await expect(page.getByRole('img', { name: 'GIDAS' })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Cambiar a tema claro' }).click();
+    await expect(html).toHaveAttribute('data-theme', 'light');
+    await expect(page.getByRole('img', { name: 'GIDAS' })).toBeVisible();
+
+    await page.reload();
+    await expect(html).toHaveAttribute('data-theme', 'light');
+
+    await logIn(page);
+    await expect(page.getByText('GIDAS · UTN FRLP')).toBeVisible();
+    await page.getByRole('button', { name: 'Cambiar a tema oscuro' }).click();
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+    await expect(page.getByText('Centro de operaciones')).toBeVisible();
+
+    expect(consoleErrors).toEqual([]);
+  });
 });

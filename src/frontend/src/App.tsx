@@ -11,12 +11,14 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useAuth } from './auth/AuthContext';
 import { Brand } from './components/Brand';
 import { Icon, type IconName } from './components/Icon';
+import { GidasBackdrop } from './components/GidasBackdrop';
 import { Empty } from './components/Panel';
 import { Segmented } from './components/Segmented';
 import { ThemeToggle } from './components/ThemeToggle';
 import { useApi } from './hooks/useApi';
 import { REFRESH_MS, type ViewProps } from './hooks/useDashboard';
 import { getApplications } from './services/api';
+import { useTheme } from './theme/ThemeContext';
 import { loadAppId, saveAppId, type Session } from './services/session';
 import type { Application } from './services/types';
 import { WINDOW_PRESET_ORDER, WINDOW_PRESETS, type WindowPreset } from './services/window';
@@ -76,6 +78,7 @@ export function App() {
 
 function Dashboard({ session }: { session: Session }) {
   const { user, signOut, handleSessionError } = useAuth();
+  const { theme } = useTheme();
   const routeId = useHashRoute();
   const route = ROUTES.find((entry) => entry.id === routeId) ?? ROUTES[0];
   const [preset, setPreset] = useState<WindowPreset>('1h');
@@ -152,7 +155,7 @@ function Dashboard({ session }: { session: Session }) {
     <div className="shell">
       <aside className="sidebar">
         <div className="sidebar-top">
-          <Brand subtitle="Centro de operaciones" />
+          <Brand subtitle={theme === 'light' ? 'GIDAS · UTN FRLP' : 'Centro de operaciones'} />
           <ThemeToggle />
         </div>
 
@@ -205,6 +208,7 @@ function Dashboard({ session }: { session: Session }) {
 
       <main className="main">
         <header className="page-head">
+          {theme === 'light' ? <GidasBackdrop /> : null}
           <div>
             <div className="eyebrow">
               <Icon name={route.icon} size={14} />
