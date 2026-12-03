@@ -78,6 +78,17 @@ class QueryRangeError(DomainError):
     default_code = "invalid_query_range"
 
 
+class MissingApplicationError(DomainError):
+    """422 — lectura con bearer JWT sin `application_id` (panel v2).
+
+    Con X-API-Key el tenant sale de la key; con un usuario autenticado el
+    tenant lo elige el request y es obligatorio declararlo.
+    """
+
+    http_code = 422
+    default_code = "missing_application_id"
+
+
 class InvalidAlertRuleError(DomainError):
     """422 — regla de umbral fuera de dominio (ISS-B-14, OAS-B14-1).
 

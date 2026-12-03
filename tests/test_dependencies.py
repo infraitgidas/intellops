@@ -31,6 +31,7 @@ from api.domain.entities.user_role import UserRole
 from api.domain.exceptions import (
     AuthenticationError,
     AuthorizationError,
+    MissingApplicationError,
     NotFoundError,
 )
 from api.infrastructure.security.api_keys import hash_api_key
@@ -91,6 +92,9 @@ def applications(monkeypatch):
 
         async def get_by_api_token_hash(self, api_token_hash):
             return next((a for a in store if a.api_token_hash == api_token_hash), None)
+
+        async def get_by_id(self, app_id):
+            return next((a for a in store if a.app_id == app_id), None)
 
     monkeypatch.setattr(dependencies, "SQLAlchemyApplicationRepository", _Repo)
     return store
@@ -221,6 +225,131 @@ async def test_api_key_of_inactive_application_is_403(applications):
     with pytest.raises(AuthorizationError) as excinfo:
         await dependencies.require_api_key(VALID_KEY, None)
     assert excinfo.value.code == "app_inactive"
+
+
+# -- require_app_reader (panel v2: API key o usuario) -------------------------
+
+def _app(*, is_active=True, key=None) -> Application:
+    return Application(
+        app_id=uuid4(),
+        name="piloto",
+        is_active=is_active,
+        api_token_hash=hash_api_key(key) if key else None,
+    )
+
+
+async def test_reader_with_api_key_ignores_application_id(users, applications):
+    """Con X-API-Key el tenant sale de la key: un `application_id` ajeno en el
+    request se ignora (IAUTH-2), aunque además llegue un bearer válido."""
+    own, other = _app(key=VALID_KEY), _app()
+    applications.extend([own, other])
+    user = _user()
+    users[user.user_id] = user
+
+    resolved = await dependencies.require_app_reader(
+        VALID_KEY, _bearer(_token(user.user_id)), None, other.app_id
+    )
+
+    assert resolved is own
+
+
+async def test_reader_without_credentials_keeps_the_api_key_401(users, applications):
+    """Sin key ni bearer → el MISMO 401 `invalid_api_key` + WWW-Authenticate
+    que antes del panel v2: los clientes con key no ven otro contrato."""
+    with pytest.raises(AuthenticationError) as excinfo:
+        await dependencies.require_app_reader(None, None, None, uuid4())
+    assert (excinfo.value.code, excinfo.value.headers) == (
+        "invalid_api_key",
+        {"WWW-Authenticate": "ApiKey"},
+    )
+
+
+@pytest.mark.parametrize("role", ["Admin", "Researcher"])
+async def test_reader_with_user_token_resolves_the_requested_app(users, applications, role):
+    """Admin y Researcher (los roles que listan aplicaciones) leen la app que
+    piden con `application_id`."""
+    target = _app()
+    applications.append(target)
+    user = _user(role=role)
+    users[user.user_id] = user
+
+    resolved = await dependencies.require_app_reader(
+        None, _bearer(_token(user.user_id)), None, target.app_id
+    )
+
+    assert resolved is target
+
+
+async def test_reader_with_user_token_requires_application_id(users, applications):
+    """Bearer sin `application_id` → 422 `missing_application_id`."""
+    user = _user()
+    users[user.user_id] = user
+
+    with pytest.raises(MissingApplicationError) as excinfo:
+        await dependencies.require_app_reader(None, _bearer(_token(user.user_id)), None, None)
+    assert (excinfo.value.http_code, excinfo.value.code) == (422, "missing_application_id")
+
+
+async def test_reader_with_user_token_and_unknown_app_is_404(users, applications):
+    """`application_id` inexistente → 404."""
+    user = _user()
+    users[user.user_id] = user
+
+    with pytest.raises(NotFoundError):
+        await dependencies.require_app_reader(
+            None, _bearer(_token(user.user_id)), None, uuid4()
+        )
+
+
+async def test_reader_with_user_token_and_inactive_app_is_403(users, applications):
+    """App desactivada → 403 `app_inactive`, igual que con la key."""
+    target = _app(is_active=False)
+    applications.append(target)
+    user = _user()
+    users[user.user_id] = user
+
+    with pytest.raises(AuthorizationError) as excinfo:
+        await dependencies.require_app_reader(
+            None, _bearer(_token(user.user_id)), None, target.app_id
+        )
+    assert excinfo.value.code == "app_inactive"
+
+
+async def test_reader_with_user_token_rejects_other_roles(users, applications):
+    """Un rol fuera de Admin/Researcher → 403 `forbidden`."""
+    target = _app()
+    applications.append(target)
+    user = _user(role="Viewer")
+    users[user.user_id] = user
+
+    with pytest.raises(AuthorizationError) as excinfo:
+        await dependencies.require_app_reader(
+            None, _bearer(_token(user.user_id)), None, target.app_id
+        )
+    assert excinfo.value.code == "forbidden"
+
+
+async def test_reader_with_bad_or_inactive_user_token_fails_like_get_current_user(
+    users, applications
+):
+    """Token inválido → 401 `invalid_token`; usuario inactivo → 403
+    `user_inactive` (mismo criterio que el resto de la API)."""
+    target = _app()
+    applications.append(target)
+    inactive = _user(is_active=False)
+    users[inactive.user_id] = inactive
+
+    with pytest.raises(AuthenticationError) as excinfo:
+        await dependencies.require_app_reader(
+            None, _bearer("esto.no.es-un-jwt"), None, target.app_id
+        )
+    assert excinfo.value.code == "invalid_token"
+
+    with pytest.raises(AuthorizationError) as excinfo:
+        await dependencies.require_app_reader(
+            None, _bearer(_token(inactive.user_id)), None, target.app_id
+        )
+    assert excinfo.value.code == "user_inactive"
 
 
 # -- Handlers de error (ADR-09, D5) -------------------------------------------

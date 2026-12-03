@@ -15,7 +15,7 @@ from typing import Annotated
 from uuid import UUID
 
 import jwt as pyjwt
-from fastapi import Depends
+from fastapi import Depends, Query
 from fastapi.security import (
     APIKeyHeader,
     HTTPAuthorizationCredentials,
@@ -26,7 +26,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.config import get_settings
 from api.domain.entities.application import Application
 from api.domain.entities.lab_user import LabUser
-from api.domain.exceptions import AuthenticationError, AuthorizationError
+from api.domain.exceptions import (
+    AuthenticationError,
+    AuthorizationError,
+    MissingApplicationError,
+)
 from api.domain.services.application_service import ApplicationService
 from api.infrastructure.db.repositories.sqlalchemy_application_repository import (
     SQLAlchemyApplicationRepository,
@@ -109,3 +113,50 @@ async def require_api_key(
             code="invalid_api_key",
             headers={"WWW-Authenticate": "ApiKey"},
         ) from exc
+
+
+# Roles que pueden leer telemetría de cualquier aplicación con su usuario: los
+# mismos que pueden listar aplicaciones (`GET /applications`).
+READER_ROLES = ("Admin", "Researcher")
+
+
+async def require_app_reader(
+    api_key: Annotated[str | None, Depends(_api_key_header)],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    application_id: Annotated[
+        UUID | None,
+        Query(
+            description=(
+                "Aplicación a leer. Obligatorio con bearerAuth (usuario); "
+                "ignorado con X-API-Key, donde el tenant sale de la key."
+            ),
+        ),
+    ] = None,
+) -> Application:
+    """Read path app-scoped con dos credenciales (panel v2).
+
+    - X-API-Key: igual que `require_api_key`; el tenant sale EXCLUSIVAMENTE de
+      la key y `application_id` se ignora (IAUTH-2, OAS-14). Tiene prioridad
+      si llegan las dos credenciales.
+    - Bearer JWT de un usuario Admin/Researcher: el tenant es
+      `application_id` (obligatorio → 422 missing_application_id). App
+      inexistente → 404; inactiva → 403 app_inactive; rol sin permiso → 403.
+    - Sin ninguna credencial: el mismo 401 invalid_api_key + WWW-Authenticate
+      de siempre, así los clientes con key no ven un contrato distinto.
+    """
+    if api_key is not None or credentials is None:
+        return await require_api_key(api_key, session)
+
+    user = await get_current_user(credentials, session)
+    if user.role.name not in READER_ROLES:
+        raise AuthorizationError("insufficient permissions", code="forbidden")
+    if application_id is None:
+        raise MissingApplicationError(
+            "application_id is required when reading with a user token"
+        )
+    service = ApplicationService(session, SQLAlchemyApplicationRepository(session))
+    application = await service.get_application(application_id)
+    if not application.is_active:
+        raise AuthorizationError("application is inactive", code="app_inactive")
+    return application
