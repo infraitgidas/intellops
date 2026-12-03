@@ -19,20 +19,14 @@ const dateTimeFormatter = new Intl.DateTimeFormat('es-AR', {
 });
 
 const integerFormatter = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
+const decimalFormatter = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
 
 /** Valor numérico legible; `—` cuando no es un número finito. */
 export function formatNumber(value: number): string {
   if (!Number.isFinite(value)) {
     return '—';
   }
-  const magnitude = Math.abs(value);
-  if (magnitude >= 100) {
-    return value.toFixed(0);
-  }
-  if (magnitude >= 1) {
-    return value.toFixed(2);
-  }
-  return value.toFixed(4);
+  return Math.abs(value) >= 100 ? integerFormatter.format(value) : decimalFormatter.format(value);
 }
 
 /** Milisegundos: `184 ms` por debajo del segundo, `1,24 s` desde ahí. */

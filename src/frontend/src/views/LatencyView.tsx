@@ -1,213 +1,149 @@
-/**
- * Vista de latencias RUM (QS-2, ISS-B-05 D4).
- *
- * Catálogo (`/metrics/list`) → selector de métrica y de ventana (presets de D4)
- * → serie AVG por bucket (`/metrics/query`) → corridas de la sonda
- * (`/metrics/probes?limit=50`). Estados de carga/error/vacío explícitos y el
- * layout pasa a una columna por debajo de 720 px (QS-4).
- */
+/** Latencias: gráfico multi-serie con vista de tabla y resumen por métrica. */
 
 import { useState } from 'react';
-import { EmptyState, ErrorState, LoadingState } from '../components/AsyncPanel';
-import { ProbeTable } from '../components/ProbeTable';
-import { SeriesChart, type SeriesPoint } from '../components/SeriesChart';
-import { formatNumber } from '../format';
-import { useApi } from '../hooks/useApi';
-import { type ApiError, getMetrics, getMetricTypes, getProbes } from '../services/api';
-import type { MetricAggregate, MetricTypeInfo, ProbeRun } from '../services/types';
-import {
-  buildWindow,
-  WINDOW_PRESET_ORDER,
-  WINDOW_PRESETS,
-  type WindowPreset,
-} from '../services/window';
+import { LineChart } from '../components/charts/LineChart';
+import { Panel } from '../components/Panel';
+import { Segmented } from '../components/Segmented';
+import { formatDateTime, formatMs } from '../format';
+import { useMetricSeries, type ViewProps } from '../hooks/useDashboard';
+import { metricMeta, windowAverage } from '../metrics';
+import { WINDOW_PRESETS } from '../services/window';
+import { formatMsTick, latencySeries, NoMetrics } from './shared';
 
-/** Límite de corridas de la sonda que muestra la vista (QS-2). */
-const PROBE_LIMIT = 50;
+type Mode = 'chart' | 'table';
 
-export interface LatencyViewProps {
-  apiKey: string;
-  /** 401/403: descarta la key y vuelve al gate (QS-1). */
-  onUnauthorized?: (error: ApiError) => void;
-}
+const MODES = [
+  { value: 'chart', label: 'Gráfico' },
+  { value: 'table', label: 'Tabla' },
+] as const;
 
-export function LatencyView({ apiKey, onUnauthorized }: LatencyViewProps) {
-  const catalog = useApi<MetricTypeInfo[]>(() => getMetricTypes(apiKey), [apiKey], {
-    onUnauthorized,
-  });
-  const [selectedMetricId, setSelectedMetricId] = useState<number | null>(null);
-  const [preset, setPreset] = useState<WindowPreset>('15m');
-
-  const metricTypes = catalog.status === 'success' ? catalog.data : [];
-  const selectedMetric =
-    metricTypes.find((type) => type.metric_type_id === selectedMetricId) ??
-    metricTypes.find((type) => type.name === 'TTFB') ??
-    metricTypes[0] ??
-    null;
+export function LatencyView(props: ViewProps) {
+  const metrics = useMetricSeries(props);
+  const [mode, setMode] = useState<Mode>('chart');
+  const windowLabel = WINDOW_PRESETS[props.preset].label;
 
   return (
-    <section className="view">
-      <h2>Latencias RUM</h2>
-      <p className="view-help">
-        Valor medio (AVG) por bucket de la ventana elegida, con las últimas corridas de la sonda
-        HTTP.
-      </p>
-
-      {catalog.status === 'error' && (
-        <ErrorState message={catalog.error.message} onRetry={catalog.reload} />
-      )}
-      {(catalog.status === 'idle' || catalog.status === 'loading') && (
-        <LoadingState>Cargando el catálogo de métricas…</LoadingState>
-      )}
-      {catalog.status === 'success' && metricTypes.length === 0 && (
-        <EmptyState>El catálogo no tiene métricas registradas.</EmptyState>
-      )}
-
-      {catalog.status === 'success' && metricTypes.length > 0 && (
-        <>
-          <div className="controls">
-            <label htmlFor="metric-select">Métrica</label>
-            <select
-              id="metric-select"
-              value={selectedMetric?.metric_type_id ?? ''}
-              onChange={(event) => setSelectedMetricId(Number(event.target.value))}
-            >
-              {metricTypes.map((type) => (
-                <option key={type.metric_type_id} value={type.metric_type_id}>
-                  {type.name}
-                </option>
-              ))}
-            </select>
-
-            <label htmlFor="window-select">Ventana</label>
-            <select
-              id="window-select"
-              value={preset}
-              onChange={(event) => setPreset(event.target.value as WindowPreset)}
-            >
-              {WINDOW_PRESET_ORDER.map((key) => (
-                <option key={key} value={key}>
-                  {WINDOW_PRESETS[key].label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {selectedMetric === null ? (
-            <LoadingState>Cargando el catálogo de métricas…</LoadingState>
-          ) : (
-            <LatencyDataPanel
-              apiKey={apiKey}
-              metricId={selectedMetric.metric_type_id}
-              metricName={selectedMetric.name}
-              preset={preset}
-              onUnauthorized={onUnauthorized}
+    <div className="view">
+      <Panel
+        title="TTFB, FCP y XHR"
+        subtitle={`Promedio por bucket de ${WINDOW_PRESETS[props.preset].bucketSeconds / 60} min · últimas ${windowLabel}`}
+        actions={<Segmented label="Modo de visualización" options={MODES} value={mode} onChange={setMode} />}
+        state={metrics}
+        loadingHeight={340}
+      >
+        {(data) => {
+          const series = latencySeries(data);
+          if (series.length === 0) return <NoMetrics />;
+          if (mode === 'table') {
+            const times = Array.from(new Set(series.flatMap((s) => s.points.map((p) => p.time)))).sort(
+              (a, b) => b - a,
+            );
+            return (
+              <div className="table-wrap" style={{ maxHeight: 420, overflowY: 'auto' }}>
+                <table>
+                  <caption className="sr-only">Latencias por bucket</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Bucket</th>
+                      {series.map((s) => (
+                        <th scope="col" className="num" key={s.id}>
+                          {s.label}
+                        </th>
+                      ))}
+                      <th scope="col" className="num">
+                        Sesiones
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {times.map((time, index) => {
+                      const sessions = Math.max(
+                        0,
+                        ...series.map((s) => s.points.find((p) => p.time === time)?.sessions ?? 0),
+                      );
+                      return (
+                        <tr key={time} style={{ ['--i' as string]: Math.min(index, 15) }}>
+                          <td className="tabular">{formatDateTime(time)}</td>
+                          {series.map((s) => {
+                            const point = s.points.find((p) => p.time === time);
+                            return (
+                              <td className="num" key={s.id}>
+                                {point !== undefined ? formatMs(point.value) : '—'}
+                              </td>
+                            );
+                          })}
+                          <td className="num">{sessions}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            );
+          }
+          return (
+            <LineChart
+              series={series}
+              height={340}
+              formatValue={formatMs}
+              formatTick={formatMsTick}
+              ariaLabel={`Latencias de las últimas ${windowLabel}. Usá las flechas para recorrer los valores.`}
             />
-          )}
-        </>
-      )}
-    </section>
+          );
+        }}
+      </Panel>
+
+      <Panel title="Resumen por métrica" subtitle={`Ventana de ${windowLabel}`} state={metrics} loadingHeight={140} index={1}>
+        {(data) => {
+          const series = latencySeries(data);
+          if (series.length === 0) return <NoMetrics />;
+          return (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Métrica</th>
+                    <th scope="col" className="num">
+                      Promedio
+                    </th>
+                    <th scope="col" className="num">
+                      Último
+                    </th>
+                    <th scope="col" className="num">
+                      Máximo
+                    </th>
+                    <th scope="col" className="num">
+                      Buckets
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {series.map((s, index) => {
+                    const meta = metricMeta(s.id);
+                    const values = s.points.map((p) => p.value);
+                    return (
+                      <tr key={s.id} style={{ ['--i' as string]: index }}>
+                        <td>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                            <i className="line-key" style={{ background: s.color }} />
+                            <span>
+                              {meta.label} <span className="muted">({meta.short})</span>
+                            </span>
+                          </span>
+                        </td>
+                        <td className="num">{formatMs(windowAverage(s.points) ?? Number.NaN)}</td>
+                        <td className="num">{formatMs(values[values.length - 1])}</td>
+                        <td className="num">{formatMs(Math.max(...values))}</td>
+                        <td className="num">{values.length}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          );
+        }}
+      </Panel>
+    </div>
   );
-}
-
-interface LatencyData {
-  series: SeriesPoint[];
-  probes: ProbeRun[];
-}
-
-interface LatencyDataPanelProps {
-  apiKey: string;
-  metricId: number;
-  metricName: string;
-  preset: WindowPreset;
-  onUnauthorized?: (error: ApiError) => void;
-}
-
-function LatencyDataPanel({
-  apiKey,
-  metricId,
-  metricName,
-  preset,
-  onUnauthorized,
-}: LatencyDataPanelProps) {
-  const state = useApi<LatencyData>(
-    async () => {
-      const window = buildWindow(preset);
-      const [aggregates, probes] = await Promise.all([
-        getMetrics(
-          {
-            start: window.start,
-            end: window.end,
-            bucketSeconds: window.bucketSeconds,
-            metricTypeId: metricId,
-          },
-          apiKey,
-        ),
-        getProbes(PROBE_LIMIT, apiKey),
-      ]);
-      return { series: toSeriesPoints(aggregates), probes: sortProbes(probes) };
-    },
-    [apiKey, metricId, preset],
-    { onUnauthorized },
-  );
-
-  if (state.status === 'idle' || state.status === 'loading') {
-    return <LoadingState>Cargando la ventana…</LoadingState>;
-  }
-  if (state.status === 'error') {
-    return <ErrorState message={state.error.message} onRetry={state.reload} />;
-  }
-
-  return (
-    <>
-      {state.data.series.length === 0 ? (
-        <EmptyState>Sin datos en la ventana</EmptyState>
-      ) : (
-        <SeriesSummary series={state.data.series} metricName={metricName} />
-      )}
-      <h3>Corridas de la sonda</h3>
-      <ProbeTable runs={state.data.probes} />
-    </>
-  );
-}
-
-interface SeriesSummaryProps {
-  series: SeriesPoint[];
-  metricName: string;
-}
-
-/** Gráfico + resumen textual: buckets, máximo, promedio y sesiones. */
-function SeriesSummary({ series, metricName }: SeriesSummaryProps) {
-  const values = series.map((point) => point.value);
-  const max = Math.max(...values);
-  const average = values.reduce((total, value) => total + value, 0) / values.length;
-  const sessions = series.reduce((total, point) => total + point.sessionCount, 0);
-
-  return (
-    <figure className="series">
-      <SeriesChart points={series} label={metricName} />
-      <figcaption className="summary">
-        <span>{`${series.length} buckets`}</span>
-        <span>{`máx ${formatNumber(max)}`}</span>
-        <span>{`prom ${formatNumber(average)}`}</span>
-        <span>{`${sessions} sesiones`}</span>
-      </figcaption>
-    </figure>
-  );
-}
-
-/** `MetricAggregate` → punto de la serie, ordenado por `timestamp` ascendente. */
-function toSeriesPoints(aggregates: MetricAggregate[]): SeriesPoint[] {
-  return [...aggregates]
-    .sort((left, right) => Date.parse(left.timestamp) - Date.parse(right.timestamp))
-    .map((row) => ({
-      timestamp: row.timestamp,
-      value: row.value,
-      sessionCount: row.session_count,
-    }));
-}
-
-/** Corridas de la sonda: la más nueva primero, como las devuelve la API. */
-function sortProbes(runs: ProbeRun[]): ProbeRun[] {
-  return [...runs].sort((left, right) => Date.parse(right.timestamp) - Date.parse(left.timestamp));
 }

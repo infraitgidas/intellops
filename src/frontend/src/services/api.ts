@@ -1,15 +1,25 @@
 /**
- * Cliente HTTP único del panel (ISS-B-05 D4).
+ * Cliente HTTP único del panel.
  *
- * Las tres llamadas del contrato de lectura (`/metrics/query`, `/metrics/list`,
- * `/metrics/probes`) exigen `X-API-Key`: el tenant sale de la key, nunca de un
- * parámetro. Cualquier fallo se normaliza a `ApiError` para que las vistas no
- * hagan `try/catch` sueltos ni dependan del shape crudo de FastAPI.
+ * El panel se autentica con el usuario: `POST /auth/login` devuelve un JWT y
+ * las lecturas viajan con `Authorization: Bearer` + el `application_id` elegido
+ * (read path dual de la API, panel v2). La API key queda sólo para la ingesta.
+ * Cualquier fallo se normaliza a `ApiError` para que las vistas no hagan
+ * `try/catch` sueltos ni dependan del shape crudo de FastAPI.
  */
 
-import type { MetricAggregate, MetricTypeInfo, ProbeRun } from './types';
+import type {
+  Alert,
+  AlertStatus,
+  Application,
+  AuthResponse,
+  MetricAggregate,
+  MetricTypeInfo,
+  ProbeRun,
+  UserRead,
+} from './types';
 
-/** Base de la API; se puede sobreescribir en build con `VITE_API_BASE_URL`. */
+/** Base de la API; en producción el build usa `/api` (nginx, mismo origen). */
 export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
 ).replace(/\/+$/, '');
@@ -17,9 +27,9 @@ export const API_BASE_URL = (
 export interface ApiErrorInit {
   /** Código HTTP; 0 cuando la request no llegó a la API (red). */
   status: number;
-  /** Código del contrato (`invalid_api_key`) o `http_<status>`/`network_error`. */
+  /** Código del contrato (`invalid_token`) o `http_<status>`/`network_error`. */
   code: string;
-  /** Mensaje legible, sin la key. */
+  /** Mensaje legible. */
   message: string;
 }
 
@@ -41,9 +51,9 @@ export function isApiError(value: unknown): value is ApiError {
   return value instanceof ApiError;
 }
 
-/** 401/403 obligan a descartar la key y volver al gate (QS-1). */
-export function isAuthError(error: ApiError): boolean {
-  return error.status === 401 || error.status === 403;
+/** La sesión dejó de servir: token vencido/inválido o usuario desactivado. */
+export function isSessionError(error: ApiError): boolean {
+  return error.status === 401 || error.code === 'user_inactive';
 }
 
 /** Cualquier `throw` desconocido se convierte en `ApiError` (sin `any`). */
@@ -61,6 +71,12 @@ export function toApiError(error: unknown): ApiError {
   });
 }
 
+/** Credenciales de lectura: el token del usuario y la aplicación elegida. */
+export interface ReadContext {
+  token: string;
+  appId: string;
+}
+
 export interface MetricsQueryParams {
   /** Inicio de la ventana (ISO 8601 UTC). */
   start: string;
@@ -68,42 +84,109 @@ export interface MetricsQueryParams {
   end: string;
   /** Tamaño del bucket en segundos (el contrato exige ≥ 60). */
   bucketSeconds: number;
-  /** Filtro opcional por `metric_type_id`; el heatmap no lo envía. */
+  /** Filtro opcional por `metric_type_id`. */
   metricTypeId?: number;
 }
 
-/** `GET /metrics/query` — AVG por bucket, orden bucket ascendente. */
-export function getMetrics(
-  params: MetricsQueryParams,
-  apiKey: string,
-): Promise<MetricAggregate[]> {
-  const query = new URLSearchParams({
-    start: params.start,
-    end: params.end,
-    bucket_seconds: String(params.bucketSeconds),
+export interface AlertsQueryParams {
+  start?: string;
+  end?: string;
+  limit?: number;
+  status?: AlertStatus;
+}
+
+/** `POST /auth/login` → JWT del usuario. */
+export function login(email: string, password: string): Promise<AuthResponse> {
+  return request<AuthResponse>('/auth/login', {
+    method: 'POST',
+    body: { email, password },
   });
-  if (params.metricTypeId !== undefined) {
-    query.set('metric_type', String(params.metricTypeId));
+}
+
+/** `POST /auth/logout`: best effort, el token igual se descarta en el cliente. */
+export async function logout(token: string): Promise<void> {
+  try {
+    await request<unknown>('/auth/logout', { method: 'POST', token, expectBody: false });
+  } catch {
+    // el logout local no depende de la API
   }
-  return request<MetricAggregate[]>(`/metrics/query?${query.toString()}`, apiKey);
+}
+
+/** `GET /users/{id}` — nombre y email del usuario de la sesión. */
+export function getUser(token: string, userId: string): Promise<UserRead> {
+  return request<UserRead>(`/users/${encodeURIComponent(userId)}`, { token });
+}
+
+/** `GET /applications` — aplicaciones que el usuario puede leer. */
+export function getApplications(token: string): Promise<Application[]> {
+  return request<Application[]>('/applications', { token });
 }
 
 /** `GET /metrics/list` — catálogo de `metric_type` de la plataforma. */
-export function getMetricTypes(apiKey: string): Promise<MetricTypeInfo[]> {
-  return request<MetricTypeInfo[]>('/metrics/list', apiKey);
+export function getMetricTypes(ctx: ReadContext): Promise<MetricTypeInfo[]> {
+  return request<MetricTypeInfo[]>('/metrics/list', readOptions(ctx));
+}
+
+/** `GET /metrics/query` — AVG por bucket, orden bucket ascendente. */
+export function getMetrics(ctx: ReadContext, params: MetricsQueryParams): Promise<MetricAggregate[]> {
+  const query: Record<string, string> = {
+    start: params.start,
+    end: params.end,
+    bucket_seconds: String(params.bucketSeconds),
+  };
+  if (params.metricTypeId !== undefined) {
+    query.metric_type = String(params.metricTypeId);
+  }
+  return request<MetricAggregate[]>('/metrics/query', readOptions(ctx, query));
 }
 
 /** `GET /metrics/probes?limit=1..500` — corridas de la sonda, más nueva primero. */
-export function getProbes(limit: number, apiKey: string): Promise<ProbeRun[]> {
-  const query = new URLSearchParams({ limit: String(limit) });
-  return request<ProbeRun[]>(`/metrics/probes?${query.toString()}`, apiKey);
+export function getProbes(ctx: ReadContext, limit: number): Promise<ProbeRun[]> {
+  return request<ProbeRun[]>('/metrics/probes', readOptions(ctx, { limit: String(limit) }));
 }
 
-async function request<T>(path: string, apiKey: string): Promise<T> {
+/** `GET /alerts` — alertas de la ventana, más nueva primero. */
+export function getAlerts(ctx: ReadContext, params: AlertsQueryParams = {}): Promise<Alert[]> {
+  const query: Record<string, string> = {};
+  if (params.start !== undefined) query.start = params.start;
+  if (params.end !== undefined) query.end = params.end;
+  if (params.limit !== undefined) query.limit = String(params.limit);
+  if (params.status !== undefined) query.status = params.status;
+  return request<Alert[]>('/alerts', readOptions(ctx, query));
+}
+
+interface RequestOptions {
+  method?: 'GET' | 'POST';
+  token?: string;
+  query?: Record<string, string>;
+  body?: unknown;
+  /** `false` para respuestas 204 sin cuerpo. */
+  expectBody?: boolean;
+}
+
+function readOptions(ctx: ReadContext, query: Record<string, string> = {}): RequestOptions {
+  return { token: ctx.token, query: { application_id: ctx.appId, ...query } };
+}
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (options.token !== undefined) {
+    headers.Authorization = `Bearer ${options.token}`;
+  }
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const search =
+    options.query !== undefined && Object.keys(options.query).length > 0
+      ? `?${new URLSearchParams(options.query).toString()}`
+      : '';
+
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      headers: { Accept: 'application/json', 'X-API-Key': apiKey },
+    response = await fetch(`${API_BASE_URL}${path}${search}`, {
+      method: options.method ?? 'GET',
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
   } catch {
     throw new ApiError({
@@ -115,6 +198,9 @@ async function request<T>(path: string, apiKey: string): Promise<T> {
 
   if (!response.ok) {
     throw buildApiError(response.status, await readBody(response));
+  }
+  if (options.expectBody === false) {
+    return undefined as T;
   }
 
   try {
@@ -159,34 +245,27 @@ function buildApiError(status: number, body: unknown): ApiError {
   if (typeof detail === 'string' && detail.length > 0) {
     return new ApiError({ status, code: fallbackCode, message: detail });
   }
+  // 422 de validación de FastAPI: `detail` es una lista de `{msg}`.
   if (Array.isArray(detail)) {
-    const details: unknown[] = detail;
-    const messages = details
-      .map((entry) => readString(entry, 'msg'))
-      .filter((entry): entry is string => entry !== null);
+    const messages = detail.map((item) => readString(item, 'msg')).filter((msg): msg is string => msg !== null);
     if (messages.length > 0) {
       return new ApiError({ status, code: fallbackCode, message: messages.join('; ') });
     }
   }
-
   return new ApiError({ status, code: fallbackCode, message: fallbackMessage });
 }
 
 function defaultMessageFor(status: number): string {
-  switch (status) {
-    case 401:
-      return 'La API rechazó la API key (401).';
-    case 403:
-      return 'La aplicación de la API key está inactiva (403).';
-    case 404:
-      return 'El endpoint consultado no existe (404).';
-    case 422:
-      return 'La consulta no cumple el contrato (422).';
-    default:
-      return status >= 500
-        ? `La API falló con status ${status}.`
-        : `La API respondió con status ${status}.`;
-  }
+  if (status === 401) return 'La sesión no es válida o venció.';
+  if (status === 403) return 'No tenés permiso para ver esto.';
+  if (status === 404) return 'No se encontró el recurso.';
+  if (status === 422) return 'La consulta tiene parámetros inválidos.';
+  if (status >= 500) return 'La API tuvo un error interno.';
+  return `La API respondió ${status}.`;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function readString(value: unknown, key: string): string | null {
@@ -195,8 +274,4 @@ function readString(value: unknown, key: string): string | null {
   }
   const field = value[key];
   return typeof field === 'string' && field.length > 0 ? field : null;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }

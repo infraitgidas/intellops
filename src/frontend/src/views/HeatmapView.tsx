@@ -1,95 +1,55 @@
-/**
- * Vista de heatmap UX (QS-3, ISS-B-05 D3).
- *
- * UNA sola llamada a `/metrics/query` sin `metric_type` (todas las métricas en
- * una request) más `/metrics/list` para los nombres, con la ventana elegida
- * (presets de D4). El pivote y la normalización por fila viven en
- * `HeatmapGrid`. Estados de carga/error/vacío explícitos y el layout pasa a una
- * columna por debajo de 720 px (QS-4).
- */
+/** Mapa de calor: todas las métricas UX en la misma línea de tiempo. */
 
-import { useState } from 'react';
-import { EmptyState, ErrorState, LoadingState } from '../components/AsyncPanel';
-import { buildHeatmap, HeatmapGrid, type HeatmapModel } from '../components/HeatmapGrid';
-import { useApi } from '../hooks/useApi';
-import { type ApiError, getMetrics, getMetricTypes } from '../services/api';
-import {
-  buildWindow,
-  WINDOW_PRESET_ORDER,
-  WINDOW_PRESETS,
-  type WindowPreset,
-} from '../services/window';
+import { HEAT_GRADIENT, Heatmap, type HeatmapRow } from '../components/charts/Heatmap';
+import { Panel } from '../components/Panel';
+import { formatMetric } from '../format';
+import { bucketColumns, useMetricSeries, type ViewProps } from '../hooks/useDashboard';
+import { HEATMAP_ORDER, metricMeta } from '../metrics';
+import { WINDOW_PRESETS } from '../services/window';
+import { NoMetrics } from './shared';
 
-export interface HeatmapViewProps {
-  apiKey: string;
-  /** 401/403: descarta la key y vuelve al gate (QS-1). */
-  onUnauthorized?: (error: ApiError) => void;
-}
-
-interface HeatmapData {
-  model: HeatmapModel;
-}
-
-export function HeatmapView({ apiKey, onUnauthorized }: HeatmapViewProps) {
-  const [preset, setPreset] = useState<WindowPreset>('1h');
-
-  const state = useApi<HeatmapData>(
-    async () => {
-      const window = buildWindow(preset);
-      const [aggregates, catalog] = await Promise.all([
-        getMetrics(
-          {
-            start: window.start,
-            end: window.end,
-            bucketSeconds: window.bucketSeconds,
-          },
-          apiKey,
-        ),
-        getMetricTypes(apiKey),
-      ]);
-      return { model: buildHeatmap(aggregates, catalog) };
-    },
-    [apiKey, preset],
-    { onUnauthorized },
-  );
+export function HeatmapView(props: ViewProps) {
+  const metrics = useMetricSeries(props);
+  const windowLabel = WINDOW_PRESETS[props.preset].label;
 
   return (
-    <section className="view">
-      <h2>Heatmap UX</h2>
-      <p className="view-help">
-        Cada fila es una métrica y cada columna un bucket de tiempo: el color es el valor medio
-        (AVG) del bucket normalizado contra el mínimo y el máximo de su propia fila, así que
-        métricas con escalas distintas se leen sin saturarse entre sí. Una celda gris es un bucket
-        sin datos para esa métrica, nunca un valor interpolado.
-      </p>
-
-      <div className="controls">
-        <label htmlFor="heatmap-window">Ventana</label>
-        <select
-          id="heatmap-window"
-          value={preset}
-          onChange={(event) => setPreset(event.target.value as WindowPreset)}
-        >
-          {WINDOW_PRESET_ORDER.map((key) => (
-            <option key={key} value={key}>
-              {WINDOW_PRESETS[key].label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {(state.status === 'idle' || state.status === 'loading') && (
-        <LoadingState>Cargando el heatmap…</LoadingState>
-      )}
-      {state.status === 'error' && (
-        <ErrorState message={state.error.message} onRetry={state.reload} />
-      )}
-      {state.status === 'success' &&
-        (state.data.model.rows.length === 0 ? (
-          <EmptyState>Sin datos en la ventana</EmptyState>
-        ) : (
-          <HeatmapGrid model={state.data.model} />
-        ))}
-    </section>
+    <div className="view">
+      <Panel
+        title="Mapa de calor UX"
+        subtitle={`Cada fila se compara contra sí misma · últimas ${windowLabel}`}
+        actions={
+          <div className="heat-scale" aria-hidden="true">
+            <span>bajo</span>
+            <i style={{ background: HEAT_GRADIENT }} />
+            <span>alto</span>
+          </div>
+        }
+        state={metrics}
+        loadingHeight={240}
+      >
+        {(data) => {
+          const known = HEATMAP_ORDER.filter((name) => data.byName.has(name));
+          const extra = [...data.byName.keys()].filter((name) => !HEATMAP_ORDER.includes(name)).sort();
+          const names = [...known, ...extra];
+          if (names.length === 0) return <NoMetrics />;
+          const buckets = bucketColumns(
+            data.window,
+            names.map((name) => data.byName.get(name) ?? []),
+          );
+          const rows: HeatmapRow[] = names.map((name) => {
+            const meta = metricMeta(name);
+            const byTime = new Map((data.byName.get(name) ?? []).map((p) => [p.time, p.value]));
+            return {
+              id: name,
+              label: meta.label,
+              short: meta.short,
+              values: buckets.map((time) => byTime.get(time) ?? null),
+              format: (value) => formatMetric(value, meta.unit),
+            };
+          });
+          return <Heatmap rows={rows} buckets={buckets} />;
+        }}
+      </Panel>
+    </div>
   );
 }

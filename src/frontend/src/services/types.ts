@@ -1,9 +1,8 @@
 /**
- * Espejo TypeScript del contrato de lectura de métricas (ISS-B-05 D4).
+ * Espejo TypeScript de los contratos que consume el panel.
  *
- * Los shapes replican `src/api/presentation/schemas/metrics.py` tal como los
- * expone la API: `MetricAggregateOut`, `MetricTypeInfoOut` y `ProbeRunOut`. No
- * se inventan campos que el contrato no publica (p. ej. `page_url`).
+ * Los shapes replican los schemas de `src/api/presentation/schemas/*` tal como
+ * los expone la API. No se inventan campos que el contrato no publica.
  */
 
 /** Fila agregada de `GET /metrics/query`: `value` es el AVG del bucket. */
@@ -22,7 +21,6 @@ export interface MetricAggregate {
 export interface MetricTypeInfo {
   metric_type_id: number;
   name: string;
-  /** El contrato lo declara nullable aunque el OAS diga `string`. */
   description?: string | null;
 }
 
@@ -34,4 +32,45 @@ export interface ProbeRun {
   outcome: string | null;
   latency_ms: number | null;
   available: boolean;
+}
+
+export type AlertSeverity = 'low' | 'medium' | 'high' | 'critical';
+export type AlertStatus = 'pending' | 'sent' | 'failed';
+
+/** Alerta de `GET /alerts` (ISS-B-03). */
+export interface Alert {
+  alert_id: string;
+  application_id: string;
+  anomaly_id: string | null;
+  severity: AlertSeverity;
+  message: string;
+  status: string;
+  channel: string | null;
+  created_at: string;
+  sent_at: string | null;
+}
+
+/** Aplicación de `GET /applications` (sin hash de key, ADR-16). */
+export interface Application {
+  app_id: string;
+  name: string;
+  description: string | null;
+  is_active: boolean;
+  created_at: string;
+}
+
+/** Respuesta de `POST /auth/login` (AUTH-1). */
+export interface AuthResponse {
+  access_token: string;
+  token_type: 'bearer';
+  expires_in: number;
+}
+
+/** Usuario de `GET /users/{id}` (sin password_hash, SEC-4). */
+export interface UserRead {
+  user_id: string;
+  name: string;
+  email: string;
+  role_id: number;
+  is_active: boolean;
 }

@@ -56,38 +56,58 @@ describe('useApi (D4)', () => {
     expect(result.current.status === 'success' ? result.current.data : null).toEqual({ total: 3 });
   });
 
-  it('un cambio de dependencias vuelve a loading y no muestra los datos viejos', async () => {
-    let resolveFirst: ((value: string) => void) | undefined;
+  it('un cambio de dependencias conserva los datos atenuados hasta que llega la respuesta', async () => {
+    let resolveSecond: ((value: string) => void) | undefined;
     const load = vi
       .fn<() => Promise<string>>()
+      .mockResolvedValueOnce('viejo')
       .mockImplementationOnce(
         () =>
           new Promise<string>((resolve) => {
-            resolveFirst = resolve;
+            resolveSecond = resolve;
           }),
-      )
-      .mockResolvedValueOnce('nuevo');
+      );
 
     const { result, rerender } = renderHook(
       ({ metricId }: { metricId: number }) => useApi(() => load(), [metricId]),
       { initialProps: { metricId: 1 } },
     );
-
-    act(() => {
-      resolveFirst?.('viejo');
-    });
     await waitFor(() => {
       expect(result.current.status).toBe('success');
     });
-    expect(result.current.status === 'success' ? result.current.data : null).toBe('viejo');
 
     rerender({ metricId: 2 });
 
-    expect(result.current.status).toBe('loading');
+    expect(result.current.status).toBe('success');
+    expect(result.current.status === 'success' ? result.current.refreshing : null).toBe(true);
+    expect(result.current.status === 'success' ? result.current.data : null).toBe('viejo');
+
+    act(() => {
+      resolveSecond?.('nuevo');
+    });
+    await waitFor(() => {
+      expect(result.current.status === 'success' ? result.current.data : null).toBe('nuevo');
+    });
+    expect(result.current.status === 'success' ? result.current.refreshing : null).toBe(false);
+  });
+
+  it('un cambio de resetKey descarta los datos (otra aplicación)', async () => {
+    const load = vi
+      .fn<() => Promise<string>>()
+      .mockResolvedValueOnce('app-a')
+      .mockImplementationOnce(() => new Promise<string>(() => {}));
+
+    const { result, rerender } = renderHook(
+      ({ appId }: { appId: string }) => useApi(() => load(), [appId], { resetKey: appId }),
+      { initialProps: { appId: 'a' } },
+    );
     await waitFor(() => {
       expect(result.current.status).toBe('success');
     });
-    expect(result.current.status === 'success' ? result.current.data : null).toBe('nuevo');
+
+    rerender({ appId: 'b' });
+
+    expect(result.current.status).toBe('loading');
   });
 
   it('una respuesta vieja no pisa a la request vigente', async () => {
@@ -119,34 +139,46 @@ describe('useApi (D4)', () => {
     expect(result.current.status === 'success' ? result.current.data : null).toBe('nuevo');
   });
 
-  it('un 401 avisa al callback de autenticación', async () => {
-    const onUnauthorized = vi.fn();
+  it('un 401 avisa al callback de sesión', async () => {
+    const onSessionError = vi.fn();
     const failure = new ApiError({
       status: 401,
-      code: 'invalid_api_key',
-      message: 'invalid or unknown API key',
+      code: 'invalid_token',
+      message: 'token vencido',
     });
     const load = vi.fn<() => Promise<never>>(() => Promise.reject(failure));
 
-    const { result } = renderHook(() => useApi(load, [], { onUnauthorized }));
+    const { result } = renderHook(() => useApi(load, [], { onSessionError }));
 
     await waitFor(() => {
       expect(result.current.status).toBe('error');
     });
-    expect(onUnauthorized).toHaveBeenCalledWith(failure);
+    expect(onSessionError).toHaveBeenCalledWith(failure);
   });
 
-  it('no avisa al callback de autenticación ante un 500', async () => {
-    const onUnauthorized = vi.fn();
+  it('un usuario desactivado también avisa al callback de sesión', async () => {
+    const onSessionError = vi.fn();
+    const failure = new ApiError({ status: 403, code: 'user_inactive', message: 'inactivo' });
+    const load = vi.fn<() => Promise<never>>(() => Promise.reject(failure));
+
+    renderHook(() => useApi(load, [], { onSessionError }));
+
+    await waitFor(() => {
+      expect(onSessionError).toHaveBeenCalledWith(failure);
+    });
+  });
+
+  it('no avisa al callback de sesión ante un 403 de permisos ni un 500', async () => {
+    const onSessionError = vi.fn();
     const load = vi
       .fn<() => Promise<never>>()
       .mockRejectedValue(new ApiError({ status: 500, code: 'http_500', message: 'boom' }));
 
-    const { result } = renderHook(() => useApi(load, [], { onUnauthorized }));
+    const { result } = renderHook(() => useApi(load, [], { onSessionError }));
 
     await waitFor(() => {
       expect(result.current.status).toBe('error');
     });
-    expect(onUnauthorized).not.toHaveBeenCalled();
+    expect(onSessionError).not.toHaveBeenCalled();
   });
 });
