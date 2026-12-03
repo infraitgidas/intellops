@@ -188,7 +188,13 @@ A partir de acá, `make prod-smoke` necesita
 
 **3. Aplicaciones y API keys.** Se crean como indica
 [`preparar-sitio-piloto.md`](../guias/preparar-sitio-piloto.md) §2, usando
-`API=http://192.168.1.130/api`. La key es la que se ingresa en el panel.
+`API=http://192.168.1.130/api`. La key va en el agente RUM del sitio
+(`data-api-key`) y en la sonda (`PROBE_API_KEY`). El panel no la pide.
+
+**4. Usuarios del panel.** Al panel se entra con email y contraseña (JWT de
+30 min, guardado sólo en la pestaña). Pueden leer los roles `Admin` y `Researcher`.
+Cada persona necesita su propio usuario, que se crea con el `POST /users` del paso 2
+y el `role_id` que corresponda. Desde el panel se elige la aplicación a mirar.
 
 ## 7. Backups
 
