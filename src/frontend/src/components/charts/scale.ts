@@ -117,5 +117,13 @@ function hexToRgb(hex: string): [number, number, number] {
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
 }
 
-/** Rampa secuencial azul para fondo oscuro: poco → mucho = oscuro → claro. */
-export const HEAT_RAMP = ['#15283f', '#173b63', '#1b4f88', '#2366b3', '#338ced', '#6aabf1', '#b6d5f8'];
+/**
+ * Rampas secuenciales azules del heatmap, una por tema. En los dos casos "poco"
+ * es el paso más cercano a la superficie y "mucho" el más contrastado:
+ * - oscuro: oscuro → claro;
+ * - claro: pasos 100 → 700 de la rampa azul de dataviz.
+ */
+export const HEAT_RAMPS = {
+  dark: ['#15283f', '#173b63', '#1b4f88', '#2366b3', '#338ced', '#6aabf1', '#b6d5f8'],
+  light: ['#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac', '#0e3d7e'],
+} as const satisfies Record<'dark' | 'light', readonly string[]>;

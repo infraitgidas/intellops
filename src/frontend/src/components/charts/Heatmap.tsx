@@ -2,14 +2,15 @@
  * Mapa de calor métrica × tiempo.
  *
  * Cada fila se normaliza contra su propio rango (las unidades no se comparan
- * entre filas) y se pinta con una rampa secuencial azul: oscuro = bajo, claro =
- * alto. Cada celda es un botón con tooltip al pasar o enfocar, y el valor real
+ * entre filas) y se pinta con la rampa secuencial azul del tema: "bajo" es el
+ * paso más cercano a la superficie y "alto" el más contrastado. Cada celda es un botón con tooltip al pasar o enfocar, y el valor real
  * siempre viaja en el `aria-label` (nunca color solo).
  */
 
 import { type FocusEvent, type MouseEvent, useRef, useState } from 'react';
 import { formatClock, formatDateTime } from '../../format';
-import { HEAT_RAMP, rampColor } from './scale';
+import { useTheme } from '../../theme/ThemeContext';
+import { HEAT_RAMPS, rampColor } from './scale';
 
 export interface HeatmapRow {
   id: string;
@@ -35,9 +36,20 @@ interface Hover {
   top: number;
 }
 
-export const HEAT_GRADIENT = `linear-gradient(90deg, ${HEAT_RAMP.join(', ')})`;
+/** Leyenda bajo → alto con la rampa del tema actual. */
+export function HeatScale() {
+  const { theme } = useTheme();
+  return (
+    <div className="heat-scale" aria-hidden="true">
+      <span>bajo</span>
+      <i style={{ background: `linear-gradient(90deg, ${HEAT_RAMPS[theme].join(', ')})` }} />
+      <span>alto</span>
+    </div>
+  );
+}
 
 export function Heatmap({ rows, buckets }: HeatmapProps) {
+  const ramp = HEAT_RAMPS[useTheme().theme];
   const containerRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<Hover | null>(null);
 
@@ -71,7 +83,7 @@ export function Heatmap({ rows, buckets }: HeatmapProps) {
                 const color =
                   value === null
                     ? 'var(--heat-empty)'
-                    : rampColor(HEAT_RAMP, max > min ? (value - min) / (max - min) : 0.5);
+                    : rampColor(ramp, max > min ? (value - min) / (max - min) : 0.5);
                 const label =
                   value === null
                     ? `${row.label}, ${formatDateTime(time)}: sin datos`

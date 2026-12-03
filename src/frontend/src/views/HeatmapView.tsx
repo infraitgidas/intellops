@@ -1,6 +1,6 @@
 /** Mapa de calor: todas las métricas UX en la misma línea de tiempo. */
 
-import { HEAT_GRADIENT, Heatmap, type HeatmapRow } from '../components/charts/Heatmap';
+import { HeatScale, Heatmap, type HeatmapRow } from '../components/charts/Heatmap';
 import { Panel } from '../components/Panel';
 import { formatMetric } from '../format';
 import { bucketColumns, useMetricSeries, type ViewProps } from '../hooks/useDashboard';
@@ -17,13 +17,7 @@ export function HeatmapView(props: ViewProps) {
       <Panel
         title="Mapa de calor UX"
         subtitle={`Cada fila se compara contra sí misma · últimas ${windowLabel}`}
-        actions={
-          <div className="heat-scale" aria-hidden="true">
-            <span>bajo</span>
-            <i style={{ background: HEAT_GRADIENT }} />
-            <span>alto</span>
-          </div>
-        }
+        actions={<HeatScale />}
         state={metrics}
         loadingHeight={240}
       >

@@ -13,6 +13,7 @@ import { Brand } from './components/Brand';
 import { Icon, type IconName } from './components/Icon';
 import { Empty } from './components/Panel';
 import { Segmented } from './components/Segmented';
+import { ThemeToggle } from './components/ThemeToggle';
 import { useApi } from './hooks/useApi';
 import { REFRESH_MS, type ViewProps } from './hooks/useDashboard';
 import { getApplications } from './services/api';
@@ -150,7 +151,10 @@ function Dashboard({ session }: { session: Session }) {
   return (
     <div className="shell">
       <aside className="sidebar">
-        <Brand subtitle="Centro de operaciones" />
+        <div className="sidebar-top">
+          <Brand subtitle="Centro de operaciones" />
+          <ThemeToggle />
+        </div>
 
         {apps.length > 0 ? (
           <div className="app-picker">

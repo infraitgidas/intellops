@@ -1,6 +1,9 @@
-/* IntellOps — panel v2 "Centro de operaciones".
-   Tokens → base → layout → componentes → gráficos → movimiento.
-   Paleta de series validada con el validador de dataviz sobre --surface. */
+/* IntellOps — panel v2.
+   Dos temas sobre los mismos tokens: "Centro de operaciones" (oscuro, por
+   defecto) y GIDAS (claro, `[data-theme='light']`, con la estética del sitio
+   del grupo). Tokens → base → layout → componentes → gráficos → movimiento.
+   Paletas de series validadas con el validador de dataviz sobre --surface de
+   cada tema. */
 
 @font-face {
   font-family: 'Geist';
@@ -8,6 +11,16 @@
   font-display: swap;
   font-weight: 100 900;
   src: url('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Nunito Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 1000;
+  src: url('@fontsource-variable/nunito-sans/files/nunito-sans-latin-wght-normal.woff2') format('woff2-variations');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
     U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
@@ -66,6 +79,7 @@
 
   /* Heatmap: rampa secuencial de un solo tono (azul), en charts/scale.ts */
   --heat-empty: #18202b;
+  --heat-hover: brightness(1.25);
 
   /* Tintes de estado para badges, avisos y contadores (texto + fondo + borde) */
   --good-ink: #7ee08a;
@@ -109,6 +123,108 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --sidebar: 236px;
+}
+
+/* ── Tema claro "GIDAS" ───────────────────────────────────────────────────
+   Rojo, blanco y grises del sitio gidas.frlp.utn.edu.ar, con Nunito Sans.
+   El rojo es sólo de interfaz; las series usan los pasos claros de dataviz
+   (validados sobre #ffffff) y el estado conserva sus cuatro colores fijos. */
+
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --bg: #f4f4f4;
+  --bg-raised: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f6f6f6;
+  --surface-3: #ececec;
+  --hairline: #e7e7e7;
+  --border: #dedede;
+  --border-strong: #c6c6c6;
+  --grid: #eeeeee;
+  --axis: #c6c6c6;
+
+  --text: #212529;
+  --text-2: #4a5056;
+  --text-3: #5f666d;
+
+  --accent: #d90000;
+  --accent-soft: rgba(217, 0, 0, 0.09);
+  --accent-glow: rgba(217, 0, 0, 0.28);
+  --accent-ink: #ffffff;
+  --accent-hover: #b30000;
+  --info: #003cc5;
+
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-neutral: #8a9099;
+
+  --heat-empty: #efefef;
+  --heat-hover: brightness(0.88);
+
+  --good-ink: #006c10;
+  --good-soft: rgba(10, 172, 35, 0.1);
+  --good-line: rgba(10, 172, 35, 0.35);
+  --warning-ink: #8a5a00;
+  --warning-soft: rgba(251, 179, 21, 0.14);
+  --warning-line: rgba(251, 179, 21, 0.5);
+  --serious-ink: #9a4a1c;
+  --serious-soft: rgba(241, 138, 89, 0.12);
+  --serious-line: rgba(241, 138, 89, 0.45);
+  --critical-ink: #b42324;
+  --critical-soft: rgba(220, 60, 61, 0.08);
+  --critical-line: rgba(220, 60, 61, 0.4);
+
+  --card-inset: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-lift: 0 14px 30px -18px rgba(16, 24, 40, 0.28);
+  --tooltip-bg: rgba(255, 255, 255, 0.97);
+  --tooltip-shadow: 0 12px 32px -12px rgba(16, 24, 40, 0.3);
+  --shimmer: rgba(255, 255, 255, 0.75);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%234a5056' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+
+  --brand-bg: #ffffff;
+  --brand-ring-a: #ff1a1a;
+  --brand-ring-b: #990000;
+  --brand-ink: #212529;
+  --avatar-bg: linear-gradient(135deg, #ffe3e3, #ffc7c7);
+  --avatar-ink: #b30000;
+  --login-glow: rgba(217, 0, 0, 0.08);
+  --login-card-bg: #ffffff;
+  --login-card-shadow: 0 1px 3px rgba(16, 24, 40, 0.06), 0 24px 60px -28px rgba(16, 24, 40, 0.35);
+
+  --font-sans: 'Nunito Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+[data-theme='light'] body {
+  font-feature-settings: normal;
+}
+
+[data-theme='light'] h1 {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+[data-theme='light'] h2,
+[data-theme='light'] .stat-value,
+[data-theme='light'] .uptime strong {
+  font-weight: 700;
+}
+
+[data-theme='light'] .nav a[aria-current='page'] {
+  color: var(--accent-hover);
+  background: var(--accent-soft);
+}
+
+[data-theme='light'] .segmented {
+  background: var(--surface-3);
+}
+
+[data-theme='light'] .segmented-thumb {
+  background: var(--surface);
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.14),
+    inset 0 0 0 1px var(--border);
 }
 
 *,
@@ -381,6 +497,20 @@ select {
   isolation: isolate;
 }
 
+.login-tools {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 3;
+}
+
+.login-tools .btn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+}
+
 .login-grid {
   position: absolute;
   inset: -40px;
@@ -552,8 +682,19 @@ select {
   background: var(--bg-raised);
 }
 
-.sidebar .brand {
-  padding: 0 8px;
+.sidebar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 0 0 8px;
+}
+
+.sidebar-top .theme-toggle {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  flex: none;
 }
 
 .app-picker {
@@ -687,6 +828,18 @@ select {
   margin-left: auto;
   width: 30px;
   padding: 0;
+}
+
+/* Cambio de tema: el ícono entra girando; la página nueva se revela con un
+   círculo (View Transitions, animado desde ThemeContext). */
+.theme-toggle svg {
+  animation: toggle-in 480ms var(--ease-out);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }
 
 .main {
@@ -1115,7 +1268,7 @@ select {
 .heat-cell:hover,
 .heat-cell:focus-visible {
   transform: scaleY(1.18);
-  filter: brightness(1.25);
+  filter: var(--heat-hover);
   outline: none;
   position: relative;
   z-index: 1;
@@ -1546,6 +1699,17 @@ code {
 @keyframes shimmer {
   to {
     transform: translateX(100%);
+  }
+}
+
+@keyframes toggle-in {
+  from {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 

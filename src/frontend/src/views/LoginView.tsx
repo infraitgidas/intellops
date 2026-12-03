@@ -4,6 +4,7 @@ import { type FormEvent, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { Brand } from '../components/Brand';
 import { Icon } from '../components/Icon';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { isApiError } from '../services/api';
 
 function loginErrorMessage(error: unknown): string {
@@ -44,6 +45,9 @@ export function LoginView() {
 
   return (
     <main className="login">
+      <div className="login-tools">
+        <ThemeToggle />
+      </div>
       <div className="login-grid" aria-hidden="true" />
       <div className="login-glow" aria-hidden="true" />
       <svg className="login-trace" viewBox="0 0 1200 120" preserveAspectRatio="none" aria-hidden="true">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HEAT_RAMP, linePath, nearestIndex, niceTicks, rampColor, typicalStep } from './scale';
+import { HEAT_RAMPS, linePath, nearestIndex, niceTicks, rampColor, typicalStep } from './scale';
 
 describe('escalas de los gráficos', () => {
   it('niceTicks arranca en 0 y cubre el máximo con pasos redondos', () => {
@@ -26,9 +26,10 @@ describe('escalas de los gráficos', () => {
   });
 
   it('rampColor va de oscuro a claro y tolera valores fuera de rango', () => {
-    expect(rampColor(HEAT_RAMP, 0)).toBe('rgb(21, 40, 63)');
-    expect(rampColor(HEAT_RAMP, 1)).toBe('rgb(182, 213, 248)');
-    expect(rampColor(HEAT_RAMP, 7)).toBe(rampColor(HEAT_RAMP, 1));
-    expect(rampColor(HEAT_RAMP, Number.NaN)).toBe(rampColor(HEAT_RAMP, 0));
+    const ramp = HEAT_RAMPS.dark;
+    expect(rampColor(ramp, 0)).toBe('rgb(21, 40, 63)');
+    expect(rampColor(ramp, 1)).toBe('rgb(182, 213, 248)');
+    expect(rampColor(ramp, 7)).toBe(rampColor(ramp, 1));
+    expect(rampColor(ramp, Number.NaN)).toBe(rampColor(ramp, 0));
   });
 });
