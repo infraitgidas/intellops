@@ -1,6 +1,6 @@
 ---
 name: intellops-panel-ui
-description: Sistema de diseño del panel de IntellOps (src/frontend). Usala antes de crear o cambiar cualquier vista, componente, gráfico, color, tipografía o animación del panel, para que todo siga el estilo "Centro de operaciones" y las reglas de dataviz del proyecto.
+description: Sistema de diseño del panel de IntellOps (src/frontend). Usala antes de crear o cambiar cualquier vista, componente, gráfico, color, tipografía o animación del panel, para que todo siga los dos temas (oscuro "Centro de operaciones" y claro GIDAS) y las reglas de dataviz del proyecto.
 ---
 
 # Panel IntellOps: sistema de diseño
@@ -9,10 +9,23 @@ El panel es una SPA en React 19, Vite y TypeScript, sin librerías de UI ni de g
 Los gráficos son SVG propios en `src/components/charts/`. Mantené esto así: el presupuesto
 del build es menor a 1 MB raw (`npm run check-size`).
 
-## Estilo: "Centro de operaciones"
+## Dos temas sobre los mismos tokens
 
-- **Tema oscuro.** Los tokens están en `:root` de `src/styles.css`. No uses hex sueltos
-  en los componentes: siempre `var(--token)`.
+El tema vive en `data-theme` de `<html>`. Lo maneja `src/theme/ThemeContext.tsx`: se
+recuerda en localStorage y, si nunca se eligió, sigue al sistema. El botón sol/luna
+(`ThemeToggle`) está junto a la marca y en el login.
+
+- **Regla de oro:** los componentes sólo usan `var(--token)`, nunca un hex suelto.
+  - Un color nuevo se agrega como token en `:root` (oscuro) **y** en
+    `:root[data-theme='light']`.
+  - Los colores en SVG van en `style` (`stopColor`, `fill`, `stroke`), porque los
+    atributos de presentación no resuelven `var()`.
+  - Lo que no puede ser token (la rampa del heatmap, en `HEAT_RAMPS` de
+    `charts/scale.ts`) se elige con `useTheme()`.
+
+## Tema oscuro: "Centro de operaciones" (por defecto)
+
+- **Tokens** en `:root` de `src/styles.css`.
   - Planos: `--bg #0b0f14`, `--surface #10161e`, `--surface-2`, `--surface-3`.
   - Tinta: `--text`, `--text-2`, `--text-3`.
   - Bordes: `--hairline` y `--border`.
@@ -21,6 +34,38 @@ del build es menor a 1 MB raw (`npm run check-size`).
 - **Tipografía Geist (UI) + Geist Mono (ejes, horas, URLs).** Son
   `@fontsource-variable`, solo el subconjunto latino normal. Los números van con la
   clase `.tabular`.
+## Tema claro: GIDAS
+
+Sigue la estética de gidas.frlp.utn.edu.ar y del Portal GIDAS.
+
+- **Planos y tinta:**
+  - Fondo `#f4f4f4`, superficies blancas, grises de Bootstrap.
+  - `--text-2 #4a5056` y `--text-3 #5f666d` (los dos pasan 5:1 sobre el fondo).
+- **Acento rojo `--accent #d90000`** (hover `#b30000`, texto blanco a 5,3:1). Solo en la
+  interfaz, igual que el cian.
+- **Info y sincronización** en `--info #003cc5`, el azul del sitio. Así no se confunden
+  con una alerta.
+- **Tipografía: Nunito Sans** (la del sitio) para la UI, con títulos en 800. Ejes y
+  horas siguen en Geist Mono.
+- **Banda GIDAS** (`--gidas-band` + `GidasBackdrop`):
+  - Degradado rojo, ceros y unos en perspectiva y olas.
+  - Va detrás del título de cada vista y en el login.
+  - El degradado arranca en `#e30000` para que el texto blanco chico pase 4,5:1. No lo
+    aclares.
+- **Login:** tarjeta blanca con el logo del grupo (`src/assets/gidas-logo.png`, el PNG
+  del sitio).
+- **Series:** pasos claros de dataviz, validados sobre `#ffffff`:
+  - TTFB `#257de0`.
+  - FCP `#f47230`.
+  - XHR `#00b894`.
+
+  El WARN de contraste queda cubierto por la leyenda, la etiqueta al final de línea y
+  la vista de tabla: no las quites.
+- **Heatmap:** pasos 100→700 de la rampa azul. **Estado:** los mismos cuatro colores
+  que en oscuro; en los badges cambian sólo la tinta y el fondo (`--*-ink`, `--*-soft`).
+
+## Comunes a los dos temas
+
 - **Textos en castellano rioplatense** ("Ingresá", "Probá"). El formato es `es-AR`
   con reloj de 24 h; todo pasa por `src/format.ts`.
 
@@ -50,7 +95,9 @@ del build es menor a 1 MB raw (`npm run check-size`).
 7. **El texto nunca usa el color de la serie.** El swatch (`.line-key`, `.stat-key`)
    lleva la identidad.
 8. **Paletas nuevas:** antes de agregar una serie o cambiar un color, corré el validador
-   de la skill `dataviz` contra la superficie oscura (`--surface #10161e`).
+   de la skill `dataviz` en los dos modos:
+   - `--mode dark --surface "#10161e"`;
+   - `--mode light --surface "#ffffff"`.
 
 ## Estados de datos
 
@@ -73,6 +120,9 @@ Toda lectura pasa por `useApi` (`src/hooks/useApi.ts`) y se muestra con `<Panel>
 - **Trazos de línea:** `pathLength={1}` + `stroke-dasharray: 1` + `@keyframes draw`. Solo
   se animan al montar, no en cada refresco.
 - **Números:** `useCountUp` (easeOutCubic, 700 ms).
+- **Cambio de tema:** View Transitions, con un círculo que crece desde el botón
+  (560 ms, `--ease-out`). Sin la API, o con movimiento reducido, el cambio es
+  inmediato.
 - **Accesibilidad:** todo respeta `prefers-reduced-motion`. El bloque al final de
   `styles.css` lo desactiva. Animaciones nuevas: agregalas ahí si son loops.
 - **Animá solo `transform`, `opacity` y `stroke-dashoffset`.** Nada de `width`, `height`
@@ -97,5 +147,7 @@ VITE_API_BASE_URL=http://127.0.0.1:8099 npx vite build --outDir dist-e2e
 PLAYWRIGHT_CHROMIUM_PATH="C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" npx playwright test
 ```
 
-Mirá el resultado renderizado (capturas con Playwright) antes de darlo por terminado.
+Mirá el resultado renderizado **en los dos temas** (capturas con Playwright, con
+`colorScheme: 'light'` y `'dark'`) antes de darlo por terminado. Playwright emula el
+tema claro por defecto.
 El validador de colores no detecta colisiones de etiquetas ni desbordes.
